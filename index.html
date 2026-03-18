@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NVIDIA NemoClaw — OpenShell 的 OpenClaw 安全沙箱插件</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Space Grotesk', 'sans-serif'],
+            body: ['DM Sans', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            nv: {
+              green: '#76b900',
+              lime: '#93d500',
+              dark: '#0a0a0f',
+              card: '#111118',
+              border: '#1e1e2a',
+              muted: '#8b8ba3',
+              surface: '#16161f',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'DM Sans', sans-serif; background: #0a0a0f; }
+    .font-display { font-family: 'Space Grotesk', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0a0a0f; }
+    ::-webkit-scrollbar-thumb { background: #1e1e2a; border-radius: 3px; }
+
+    /* Glow effects */
+    .glow-green { box-shadow: 0 0 60px rgba(118,185,0,0.08), 0 0 120px rgba(118,185,0,0.04); }
+    .glow-line { background: linear-gradient(90deg, transparent, rgba(118,185,0,0.4), transparent); height: 1px; }
+    .glow-dot { width: 6px; height: 6px; background: #76b900; border-radius: 50%; box-shadow: 0 0 8px rgba(118,185,0,0.6); }
+
+    /* Code blocks */
+    .code-block {
+      background: #111118;
+      border: 1px solid #1e1e2a;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .code-block pre {
+      padding: 1.25rem;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      line-height: 1.7;
+    }
+    .code-header {
+      background: #16161f;
+      padding: 0.6rem 1rem;
+      border-bottom: 1px solid #1e1e2a;
+      font-size: 0.75rem;
+      color: #8b8ba3;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .code-header .dots { display: flex; gap: 5px; }
+    .code-header .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    /* Animated gradient bg */
+    .hero-bg {
+      background:
+        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(118,185,0,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 50%, rgba(118,185,0,0.06) 0%, transparent 50%),
+        #0a0a0f;
+    }
+
+    /* Nav */
+    .nav-blur { backdrop-filter: blur(20px); background: rgba(10,10,15,0.8); }
+
+    /* Table styling */
+    .doc-table { border-collapse: separate; border-spacing: 0; width: 100%; }
+    .doc-table th { background: #16161f; color: #76b900; font-weight: 500; text-align: left; padding: 0.75rem 1rem; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .doc-table th:first-child { border-radius: 8px 0 0 0; }
+    .doc-table th:last-child { border-radius: 0 8px 0 0; }
+    .doc-table td { padding: 0.75rem 1rem; border-bottom: 1px solid #1e1e2a; color: #c4c4d4; font-size: 0.875rem; }
+    .doc-table tr:last-child td { border-bottom: none; }
+    .doc-table tr:last-child td:first-child { border-radius: 0 0 0 8px; }
+    .doc-table tr:last-child td:last-child { border-radius: 0 0 8px 0; }
+    .doc-table code { background: #1e1e2a; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; color: #93d500; }
+
+    /* Sidebar nav */
+    .sidebar-link { display: block; padding: 0.35rem 0.75rem; color: #8b8ba3; font-size: 0.85rem; border-left: 2px solid transparent; transition: all 0.2s; }
+    .sidebar-link:hover, .sidebar-link.active { color: #76b900; border-left-color: #76b900; background: rgba(118,185,0,0.04); }
+    .sidebar-group { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: #555; padding: 0.5rem 0.75rem; margin-top: 1rem; font-weight: 600; }
+
+    /* Section */
+    .section-card {
+      background: #111118;
+      border: 1px solid #1e1e2a;
+      border-radius: 12px;
+      padding: 2rem;
+    }
+
+    /* Badge */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    /* Smooth anchor offset */
+    [id] { scroll-margin-top: 5rem; }
+
+    /* Mobile sidebar */
+    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 40; }
+    .sidebar-overlay.open { display: block; }
+
+    @media (max-width: 1023px) {
+      .sidebar-panel { transform: translateX(-100%); transition: transform 0.3s; position: fixed; top: 0; left: 0; bottom: 0; z-index: 50; width: 280px; }
+      .sidebar-panel.open { transform: translateX(0); }
+    }
+
+    /* Animated border */
+    .anim-border { position: relative; }
+    .anim-border::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      padding: 1px;
+      background: linear-gradient(135deg, rgba(118,185,0,0.3), transparent 40%, transparent 60%, rgba(118,185,0,0.15));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    /* Flow diagram */
+    .flow-step { position: relative; }
+    .flow-step::before {
+      content: '';
+      position: absolute;
+      left: 15px;
+      top: 40px;
+      bottom: -16px;
+      width: 1px;
+      background: linear-gradient(to bottom, #76b900, #1e1e2a);
+    }
+    .flow-step:last-child::before { display: none; }
+  </style>
+</head>
+<body class="text-gray-300 antialiased">
+
+  <!-- Navigation -->
+  <nav class="nav-blur fixed top-0 inset-x-0 z-50 border-b border-nv-border">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <button onclick="toggleSidebar()" class="lg:hidden p-1.5 text-nv-muted hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="flex items-center gap-2">
+          <svg class="w-6 h-6 text-nv-green" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          <span class="font-display font-semibold text-white tracking-tight">NemoClaw</span>
+          <span class="badge bg-orange-500/10 text-orange-400 ml-1">Alpha</span>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-4">
+        <a href="https://github.com/NVIDIA/NemoClaw" target="_blank" class="text-nv-muted hover:text-white transition text-sm flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+          GitHub
+        </a>
+        <a href="https://docs.nvidia.com/nemoclaw/latest/about/overview.html" target="_blank" class="text-nv-muted hover:text-white transition text-sm">文档</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Sidebar overlay -->
+  <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+  <!-- Layout -->
+  <div class="flex pt-14">
+
+    <!-- Sidebar -->
+    <aside id="sidebarPanel" class="sidebar-panel lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:transform-none w-64 shrink-0 bg-nv-dark lg:bg-transparent border-r border-nv-border overflow-y-auto">
+      <div class="py-6 px-2">
+        <div class="sidebar-group">概览</div>
+        <a href="#hero" class="sidebar-link active">首页</a>
+        <a href="#overview" class="sidebar-link">关于 NemoClaw</a>
+        <a href="#how-it-works" class="sidebar-link">工作原理</a>
+
+        <div class="sidebar-group">入门</div>
+        <a href="#quickstart" class="sidebar-link">快速开始</a>
+        <a href="#prerequisites" class="sidebar-link">先决条件</a>
+        <a href="#install" class="sidebar-link">安装</a>
+        <a href="#chat" class="sidebar-link">与代理聊天</a>
+
+        <div class="sidebar-group">配置</div>
+        <a href="#inference" class="sidebar-link">推理</a>
+        <a href="#models" class="sidebar-link">可用模型</a>
+        <a href="#network-policy" class="sidebar-link">网络策略</a>
+        <a href="#custom-policy" class="sidebar-link">自定义策略</a>
+
+        <div class="sidebar-group">运维</div>
+        <a href="#deploy" class="sidebar-link">远程部署</a>
+        <a href="#telegram" class="sidebar-link">Telegram 桥接</a>
+        <a href="#monitoring" class="sidebar-link">监控</a>
+        <a href="#troubleshooting" class="sidebar-link">故障排除</a>
+
+        <div class="sidebar-group">参考</div>
+        <a href="#architecture" class="sidebar-link">架构</a>
+        <a href="#commands" class="sidebar-link">命令参考</a>
+        <a href="#inference-profiles" class="sidebar-link">推理配置文件</a>
+        <a href="#policy-ref" class="sidebar-link">网络策略参考</a>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="flex-1 min-w-0">
+
+      <!-- Hero -->
+      <section id="hero" class="hero-bg relative overflow-hidden">
+        <div class="max-w-4xl mx-auto px-6 py-24 md:py-32 relative z-10">
+          <div class="flex items-center gap-3 mb-6">
+            <span class="badge bg-nv-green/10 text-nv-green border border-nv-green/20">
+              <span class="glow-dot"></span> NVIDIA 开源
+            </span>
+            <span class="badge bg-orange-500/10 text-orange-400 border border-orange-500/20">Alpha 阶段</span>
+          </div>
+          <h1 class="font-display text-4xl md:text-6xl font-bold text-white leading-tight tracking-tight mb-6">
+            NemoClaw
+          </h1>
+          <p class="text-lg md:text-xl text-nv-muted max-w-2xl leading-relaxed mb-4">
+            安全运行 <span class="text-white font-medium">OpenClaw</span> 常驻助手的开源技术栈。基于 <span class="text-white font-medium">NVIDIA OpenShell</span> 运行时，每个网络请求、文件访问和推理调用都由声明式策略管理。
+          </p>
+          <p class="text-sm text-nv-muted/70 mb-10 max-w-xl">推理通过 <a href="https://build.nvidia.com" class="text-nv-green hover:underline">NVIDIA 云</a> 路由，属于 <a href="https://docs.nvidia.com/nemo/agent-toolkit/latest" class="text-nv-green hover:underline">NVIDIA Agent Toolkit</a> 的一部分。</p>
+
+          <div class="flex flex-wrap gap-3">
+            <a href="#quickstart" class="inline-flex items-center gap-2 px-5 py-2.5 bg-nv-green text-nv-dark font-display font-semibold rounded-lg text-sm hover:bg-nv-lime transition">
+              快速开始
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </a>
+            <a href="https://github.com/NVIDIA/NemoClaw" target="_blank" class="inline-flex items-center gap-2 px-5 py-2.5 bg-nv-surface text-white font-display font-medium rounded-lg text-sm border border-nv-border hover:border-nv-muted/30 transition">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+              GitHub 仓库
+            </a>
+          </div>
+        </div>
+        <div class="glow-line w-full"></div>
+      </section>
+
+      <!-- Overview -->
+      <section id="overview" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">关于 NemoClaw</h2>
+        <p class="text-nv-muted mb-10 max-w-2xl">NemoClaw 是 <a href="https://openclaw.ai" class="text-nv-green hover:underline">OpenClaw</a> 针对 <a href="https://github.com/NVIDIA/OpenShell" class="text-nv-green hover:underline">NVIDIA OpenShell</a> 的插件，将 OpenClaw 移入沙箱环境。</p>
+
+        <!-- Capabilities -->
+        <div class="grid md:grid-cols-3 gap-4 mb-12">
+          <div class="section-card anim-border">
+            <div class="w-9 h-9 rounded-lg bg-nv-green/10 flex items-center justify-center mb-4">
+              <svg class="w-5 h-5 text-nv-green" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+            </div>
+            <h3 class="font-display font-semibold text-white text-sm mb-2">沙箱化 OpenClaw</h3>
+            <p class="text-nv-muted text-xs leading-relaxed">预配置的 OpenShell 沙箱，从首次启动起就应用严格的文件系统和网络策略</p>
+          </div>
+          <div class="section-card anim-border">
+            <div class="w-9 h-9 rounded-lg bg-nv-green/10 flex items-center justify-center mb-4">
+              <svg class="w-5 h-5 text-nv-green" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </div>
+            <h3 class="font-display font-semibold text-white text-sm mb-2">路由推理</h3>
+            <p class="text-nv-muted text-xs leading-relaxed">代理流量通过 build.nvidia.com 流向云端托管的 Nemotron 3 Super 120B</p>
+          </div>
+          <div class="section-card anim-border">
+            <div class="w-9 h-9 rounded-lg bg-nv-green/10 flex items-center justify-center mb-4">
+              <svg class="w-5 h-5 text-nv-green" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            </div>
+            <h3 class="font-display font-semibold text-white text-sm mb-2">生命周期管理</h3>
+            <p class="text-nv-muted text-xs leading-relaxed">蓝图版本控制、摘要验证和可重现的沙箱设置</p>
+          </div>
+        </div>
+
+        <!-- Advantages -->
+        <h3 class="font-display text-lg font-semibold text-white mb-4">核心优势</h3>
+        <div class="grid sm:grid-cols-2 gap-3 mb-12">
+          <div class="flex gap-3 p-4 rounded-lg bg-nv-surface border border-nv-border">
+            <div class="glow-dot mt-1.5 shrink-0"></div>
+            <div>
+              <p class="text-white text-sm font-medium mb-1">沙箱化执行</p>
+              <p class="text-nv-muted text-xs">Landlock、seccomp 和网络命名空间隔离，默认不授予任何访问权限</p>
+            </div>
+          </div>
+          <div class="flex gap-3 p-4 rounded-lg bg-nv-surface border border-nv-border">
+            <div class="glow-dot mt-1.5 shrink-0"></div>
+            <div>
+              <p class="text-white text-sm font-medium mb-1">NVIDIA 云推理</p>
+              <p class="text-nv-muted text-xs">代理流量通过 build.nvidia.com 路由到云端托管的模型</p>
+            </div>
+          </div>
+          <div class="flex gap-3 p-4 rounded-lg bg-nv-surface border border-nv-border">
+            <div class="glow-dot mt-1.5 shrink-0"></div>
+            <div>
+              <p class="text-white text-sm font-medium mb-1">声明式网络策略</p>
+              <p class="text-nv-muted text-xs">出口规则在 YAML 中定义，未知主机被阻止并显示给操作员审批</p>
+            </div>
+          </div>
+          <div class="flex gap-3 p-4 rounded-lg bg-nv-surface border border-nv-border">
+            <div class="glow-dot mt-1.5 shrink-0"></div>
+            <div>
+              <p class="text-white text-sm font-medium mb-1">单一 CLI 管理</p>
+              <p class="text-nv-muted text-xs"><code class="font-mono text-nv-lime text-xs">nemoclaw</code> 命令编排整个堆栈</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Use cases -->
+        <h3 class="font-display text-lg font-semibold text-white mb-4">典型用例</h3>
+        <div class="grid sm:grid-cols-3 gap-3">
+          <div class="p-4 rounded-lg bg-nv-surface border border-nv-border text-center">
+            <p class="text-2xl mb-2">🤖</p>
+            <p class="text-white text-sm font-medium mb-1">全天候助手</p>
+            <p class="text-nv-muted text-xs">受控网络访问和操作员批准出口</p>
+          </div>
+          <div class="p-4 rounded-lg bg-nv-surface border border-nv-border text-center">
+            <p class="text-2xl mb-2">🧪</p>
+            <p class="text-white text-sm font-medium mb-1">沙箱化测试</p>
+            <p class="text-nv-muted text-xs">在锁定环境中测试代理行为</p>
+          </div>
+          <div class="p-4 rounded-lg bg-nv-surface border border-nv-border text-center">
+            <p class="text-2xl mb-2">🚀</p>
+            <p class="text-white text-sm font-medium mb-1">远程 GPU 部署</p>
+            <p class="text-nv-muted text-xs">部署到远程 GPU 实例进行持久运行</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- How it works -->
+      <section id="how-it-works" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">工作原理</h2>
+        <p class="text-nv-muted mb-10 max-w-2xl">NemoClaw 结合轻量级 CLI 插件和版本化蓝图，将 OpenClaw 移入受控沙箱。</p>
+
+        <!-- Component table -->
+        <div class="overflow-x-auto mb-12">
+          <table class="doc-table">
+            <thead><tr><th>组件</th><th>角色</th></tr></thead>
+            <tbody>
+              <tr><td class="font-medium text-white">插件</td><td>TypeScript CLI 命令，用于启动、连接、查看状态和日志</td></tr>
+              <tr><td class="font-medium text-white">蓝图</td><td>编排沙箱创建、策略和推理设置的版本化 Python 制品</td></tr>
+              <tr><td class="font-medium text-white">沙箱</td><td>运行 OpenClaw 的隔离 OpenShell 容器，具有策略强制的出站网络和文件系统访问控制</td></tr>
+              <tr><td class="font-medium text-white">推理</td><td>NVIDIA 云模型调用，通过 OpenShell 网关路由，对代理透明</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Blueprint lifecycle -->
+        <h3 class="font-display text-lg font-semibold text-white mb-6">蓝图生命周期</h3>
+        <div class="space-y-4 mb-12">
+          <div class="flow-step flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-nv-green/10 border border-nv-green/30 flex items-center justify-center text-nv-green font-mono text-xs shrink-0">1</div>
+            <div>
+              <p class="text-white text-sm font-medium">解析</p>
+              <p class="text-nv-muted text-xs">定位蓝图构件并检查版本兼容性约束</p>
+            </div>
+          </div>
+          <div class="flow-step flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-nv-green/10 border border-nv-green/30 flex items-center justify-center text-nv-green font-mono text-xs shrink-0">2</div>
+            <div>
+              <p class="text-white text-sm font-medium">验证</p>
+              <p class="text-nv-muted text-xs">根据预期值检查构件摘要</p>
+            </div>
+          </div>
+          <div class="flow-step flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-nv-green/10 border border-nv-green/30 flex items-center justify-center text-nv-green font-mono text-xs shrink-0">3</div>
+            <div>
+              <p class="text-white text-sm font-medium">计划</p>
+              <p class="text-nv-muted text-xs">确定要创建或更新的 OpenShell 资源</p>
+            </div>
+          </div>
+          <div class="flow-step flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-nv-green/10 border border-nv-green/30 flex items-center justify-center text-nv-green font-mono text-xs shrink-0">4</div>
+            <div>
+              <p class="text-white text-sm font-medium">应用</p>
+              <p class="text-nv-muted text-xs">通过调用 <code class="font-mono text-nv-lime">openshell</code> CLI 命令执行计划</p>
+            </div>
+          </div>
+          <div class="flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-nv-green/10 border border-nv-green/30 flex items-center justify-center text-nv-green font-mono text-xs shrink-0">5</div>
+            <div>
+              <p class="text-white text-sm font-medium">状态</p>
+              <p class="text-nv-muted text-xs">运行器报告当前状态</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inference routing diagram -->
+        <h3 class="font-display text-lg font-semibold text-white mb-4">推理路由</h3>
+        <div class="section-card flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6 py-8 font-mono text-sm">
+          <div class="px-4 py-2 bg-nv-surface border border-nv-border rounded-lg text-center">
+            <p class="text-nv-green text-xs mb-0.5">Agent</p>
+            <p class="text-white text-xs">(sandbox)</p>
+          </div>
+          <svg class="w-8 h-4 text-nv-green shrink-0 rotate-90 sm:rotate-0" fill="none" stroke="currentColor" viewBox="0 0 24 12"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2 6h18m0 0l-4-4m4 4l-4 4"/></svg>
+          <div class="px-4 py-2 bg-nv-surface border border-nv-green/30 rounded-lg text-center">
+            <p class="text-nv-green text-xs mb-0.5">OpenShell</p>
+            <p class="text-white text-xs">gateway</p>
+          </div>
+          <svg class="w-8 h-4 text-nv-green shrink-0 rotate-90 sm:rotate-0" fill="none" stroke="currentColor" viewBox="0 0 24 12"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2 6h18m0 0l-4-4m4 4l-4 4"/></svg>
+          <div class="px-4 py-2 bg-nv-green/10 border border-nv-green/30 rounded-lg text-center">
+            <p class="text-nv-green text-xs mb-0.5">NVIDIA Cloud</p>
+            <p class="text-white text-xs">build.nvidia.com</p>
+          </div>
+        </div>
+
+        <!-- Protection layers -->
+        <h3 class="font-display text-lg font-semibold text-white mt-12 mb-4">保护层</h3>
+        <div class="overflow-x-auto">
+          <table class="doc-table">
+            <thead><tr><th>层</th><th>保护内容</th><th>应用时机</th></tr></thead>
+            <tbody>
+              <tr><td class="text-white font-medium">网络</td><td>阻止未经授权的出站连接</td><td>运行时可热重载</td></tr>
+              <tr><td class="text-white font-medium">文件系统</td><td>防止在 <code>/sandbox</code> 和 <code>/tmp</code> 之外进行读写操作</td><td>沙箱创建时锁定</td></tr>
+              <tr><td class="text-white font-medium">进程</td><td>阻止权限提升和危险的系统调用</td><td>沙箱创建时锁定</td></tr>
+              <tr><td class="text-white font-medium">推理</td><td>将模型 API 调用重定向到受控后端</td><td>运行时可热重载</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Quick Start -->
+      <section id="quickstart" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">快速开始</h2>
+        <p class="text-nv-muted mb-8">按照以下步骤启动您的第一个沙箱化 OpenClaw 代理。</p>
+
+        <div class="bg-blue-500/5 border border-blue-500/20 rounded-lg p-4 mb-10 flex gap-3">
+          <svg class="w-5 h-5 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <p class="text-blue-300/80 text-sm">NemoClaw 目前需要全新安装的 OpenClaw。</p>
+        </div>
+
+        <!-- Prerequisites -->
+        <div id="prerequisites">
+          <h3 class="font-display text-lg font-semibold text-white mb-4">先决条件</h3>
+
+          <div class="grid md:grid-cols-2 gap-4 mb-10">
+            <div>
+              <h4 class="text-sm font-medium text-nv-muted mb-3 uppercase tracking-wide">硬件</h4>
+              <div class="overflow-x-auto">
+                <table class="doc-table">
+                  <thead><tr><th>资源</th><th>最低</th><th>推荐</th></tr></thead>
+                  <tbody>
+                    <tr><td>CPU</td><td>4 vCPU</td><td>4+ vCPU</td></tr>
+                    <tr><td>内存</td><td>8 GB</td><td>16 GB</td></tr>
+                    <tr><td>磁盘</td><td>20 GB</td><td>40 GB</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h4 class="text-sm font-medium text-nv-muted mb-3 uppercase tracking-wide">软件</h4>
+              <div class="overflow-x-auto">
+                <table class="doc-table">
+                  <thead><tr><th>依赖项</th><th>版本</th></tr></thead>
+                  <tbody>
+                    <tr><td>Linux</td><td>Ubuntu 22.04+</td></tr>
+                    <tr><td>Node.js</td><td>20+</td></tr>
+                    <tr><td>npm</td><td>10+</td></tr>
+                    <tr><td>Docker</td><td>已安装并运行</td></tr>
+                    <tr><td>OpenShell</td><td>已安装</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Install -->
+        <div id="install">
+          <h3 class="font-display text-lg font-semibold text-white mb-4">安装 NemoClaw</h3>
+          <p class="text-nv-muted text-sm mb-4">下载并运行安装脚本，它会自动安装 Node.js（如尚未安装），然后运行引导向导。</p>
+
+          <div class="code-block mb-6">
+            <div class="code-header">
+              <div class="dots">
+                <span class="dot bg-red-500/60"></span>
+                <span class="dot bg-yellow-500/60"></span>
+                <span class="dot bg-green-500/60"></span>
+              </div>
+              <span>terminal</span>
+            </div>
+            <pre class="font-mono text-sm"><span class="text-nv-muted">$</span> <span class="text-nv-green">curl</span> -fsSL https://nvidia.com/nemoclaw.sh | <span class="text-nv-green">bash</span></pre>
+          </div>
+
+          <p class="text-nv-muted text-sm mb-4">安装完成后，会显示运行环境的摘要：</p>
+          <div class="code-block mb-6">
+            <div class="code-header">
+              <div class="dots">
+                <span class="dot bg-red-500/60"></span>
+                <span class="dot bg-yellow-500/60"></span>
+                <span class="dot bg-green-500/60"></span>
+              </div>
+              <span>output</span>
+            </div>
+            <pre class="font-mono text-xs text-nv-muted leading-relaxed"><span class="text-nv-border">──────────────────────────────────────────────────</span>
+<span class="text-white">Sandbox</span>      my-assistant <span class="text-nv-muted">(Landlock + seccomp + netns)</span>
+<span class="text-white">Model</span>        nvidia/nemotron-3-super-120b-a12b <span class="text-nv-muted">(NVIDIA Cloud API)</span>
+<span class="text-nv-border">──────────────────────────────────────────────────</span>
+<span class="text-white">Run:</span>         nemoclaw my-assistant connect
+<span class="text-white">Status:</span>      nemoclaw my-assistant status
+<span class="text-white">Logs:</span>        nemoclaw my-assistant logs --follow
+<span class="text-nv-border">──────────────────────────────────────────────────</span>
+
+<span class="text-nv-green">[INFO]</span>  === Installation complete ===</pre>
+          </div>
+        </div>
+
+        <!-- Chat -->
+        <div id="chat">
+          <h3 class="font-display text-lg font-semibold text-white mb-4">与代理聊天</h3>
+          <p class="text-nv-muted text-sm mb-4">连接到沙箱：</p>
+          <div class="code-block mb-4">
+            <div class="code-header"><div class="dots"><span class="dot bg-red-500/60"></span><span class="dot bg-yellow-500/60"></span><span class="dot bg-green-500/60"></span></div><span>terminal</span></div>
+            <pre class="font-mono text-sm"><span class="text-nv-muted">$</span> <span class="text-nv-green">nemoclaw</span> my-assistant connect</pre>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4 mt-6">
+            <div class="section-card">
+              <h4 class="font-display text-sm font-semibold text-white mb-2">OpenClaw TUI</h4>
+              <p class="text-nv-muted text-xs mb-3">打开交互式聊天界面</p>
+              <div class="code-block">
+                <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">sandbox@my-assistant:~$</span> <span class="text-nv-green">openclaw</span> tui</pre>
+              </div>
+            </div>
+            <div class="section-card">
+              <h4 class="font-display text-sm font-semibold text-white mb-2">OpenClaw CLI</h4>
+              <p class="text-nv-muted text-xs mb-3">发送单条消息并打印回复</p>
+              <div class="code-block">
+                <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">sandbox@my-assistant:~$</span> <span class="text-nv-green">openclaw</span> agent --agent main --local -m <span class="text-orange-300">"hello"</span> --session-id test</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Inference -->
+      <section id="inference" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">推理配置</h2>
+        <p class="text-nv-muted mb-8">推理请求永远不会直接离开沙箱。OpenShell 拦截每个调用并路由到 NVIDIA 云提供者。</p>
+
+        <h3 class="font-display text-lg font-semibold text-white mb-4">切换推理模型</h3>
+        <p class="text-nv-muted text-sm mb-4">在沙箱运行时更改活动推理模型，无需重启：</p>
+        <div class="code-block mb-8">
+          <div class="code-header"><div class="dots"><span class="dot bg-red-500/60"></span><span class="dot bg-yellow-500/60"></span><span class="dot bg-green-500/60"></span></div><span>terminal</span></div>
+          <pre class="font-mono text-sm"><span class="text-nv-muted">$</span> <span class="text-nv-green">openshell</span> inference set --provider nvidia-nim --model nvidia/nemotron-3-super-120b-a12b</pre>
+        </div>
+
+        <div id="models">
+          <h3 class="font-display text-lg font-semibold text-white mb-4">可用模型</h3>
+          <div class="overflow-x-auto">
+            <table class="doc-table">
+              <thead><tr><th>模型 ID</th><th>标签</th><th>上下文窗口</th><th>最大输出</th></tr></thead>
+              <tbody>
+                <tr><td><code>nvidia/nemotron-3-super-120b-a12b</code></td><td class="text-white">Nemotron 3 Super 120B</td><td>131,072</td><td>8,192</td></tr>
+                <tr><td><code>nvidia/llama-3.1-nemotron-ultra-253b-v1</code></td><td class="text-white">Nemotron Ultra 253B</td><td>131,072</td><td>4,096</td></tr>
+                <tr><td><code>nvidia/llama-3.3-nemotron-super-49b-v1.5</code></td><td class="text-white">Nemotron Super 49B v1.5</td><td>131,072</td><td>4,096</td></tr>
+                <tr><td><code>nvidia/nemotron-3-nano-30b-a3b</code></td><td class="text-white">Nemotron 3 Nano 30B</td><td>131,072</td><td>4,096</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-nv-muted text-xs mt-3">默认配置使用 Nemotron 3 Super 120B。可在运行时切换到任何模型。从 <a href="https://build.nvidia.com" class="text-nv-green hover:underline">build.nvidia.com</a> 获取 API 密钥。</p>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Network Policy -->
+      <section id="network-policy" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">网络策略</h2>
+        <p class="text-nv-muted mb-8">沙箱以严格的基线策略启动。仅允许策略中列出的端点。未知主机被阻止并显示给操作员审批。</p>
+
+        <h3 class="font-display text-lg font-semibold text-white mb-4">操作员审批流程</h3>
+        <div class="space-y-3 mb-10">
+          <div class="flex gap-3 items-start p-3 bg-nv-surface rounded-lg border border-nv-border">
+            <span class="font-mono text-nv-green text-xs bg-nv-green/10 px-2 py-0.5 rounded shrink-0">1</span>
+            <p class="text-sm text-nv-muted">代理向未列出的主机发出网络请求</p>
+          </div>
+          <div class="flex gap-3 items-start p-3 bg-nv-surface rounded-lg border border-nv-border">
+            <span class="font-mono text-nv-green text-xs bg-nv-green/10 px-2 py-0.5 rounded shrink-0">2</span>
+            <p class="text-sm text-nv-muted">OpenShell 阻止连接并记录尝试</p>
+          </div>
+          <div class="flex gap-3 items-start p-3 bg-nv-surface rounded-lg border border-nv-border">
+            <span class="font-mono text-nv-green text-xs bg-nv-green/10 px-2 py-0.5 rounded shrink-0">3</span>
+            <p class="text-sm text-nv-muted">TUI 显示被阻止的请求（主机、端口、请求二进制文件）</p>
+          </div>
+          <div class="flex gap-3 items-start p-3 bg-nv-surface rounded-lg border border-nv-border">
+            <span class="font-mono text-nv-green text-xs bg-nv-green/10 px-2 py-0.5 rounded shrink-0">4</span>
+            <p class="text-sm text-nv-muted">操作员批准或拒绝请求</p>
+          </div>
+          <div class="flex gap-3 items-start p-3 bg-nv-surface rounded-lg border border-nv-border">
+            <span class="font-mono text-nv-green text-xs bg-nv-green/10 px-2 py-0.5 rounded shrink-0">5</span>
+            <p class="text-sm text-nv-muted">如果批准，端点添加到当前会话的运行策略中</p>
+          </div>
+        </div>
+
+        <p class="text-nv-muted text-sm mb-4">打开 TUI 监控沙箱活动：</p>
+        <div class="code-block mb-10">
+          <div class="code-header"><div class="dots"><span class="dot bg-red-500/60"></span><span class="dot bg-yellow-500/60"></span><span class="dot bg-green-500/60"></span></div><span>terminal</span></div>
+          <pre class="font-mono text-sm"><span class="text-nv-muted">$</span> <span class="text-nv-green">openshell</span> term</pre>
+        </div>
+
+        <!-- Custom policy -->
+        <div id="custom-policy">
+          <h3 class="font-display text-lg font-semibold text-white mb-4">自定义网络策略</h3>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="section-card">
+              <h4 class="font-display text-sm font-semibold text-white mb-2">静态更改</h4>
+              <p class="text-nv-muted text-xs mb-3">编辑策略文件并重新运行引导向导，更改在重启间持久存在</p>
+              <div class="code-block">
+                <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">$</span> <span class="text-nv-green">nemoclaw</span> onboard</pre>
+              </div>
+            </div>
+            <div class="section-card">
+              <h4 class="font-display text-sm font-semibold text-white mb-2">动态更改</h4>
+              <p class="text-nv-muted text-xs mb-3">对运行中的沙箱应用策略更新，无需重启</p>
+              <div class="code-block">
+                <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">$</span> <span class="text-nv-green">openshell</span> policy set &lt;policy-file&gt;</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Deploy -->
+      <section id="deploy" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">远程部署</h2>
+        <p class="text-nv-muted mb-8">通过 <a href="https://brev.nvidia.com" class="text-nv-green hover:underline">Brev</a> 在远程 GPU 实例上运行 NemoClaw。</p>
+
+        <div class="bg-yellow-500/5 border border-yellow-500/20 rounded-lg p-4 mb-6 flex gap-3">
+          <svg class="w-5 h-5 text-yellow-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/></svg>
+          <p class="text-yellow-300/80 text-sm"><code class="font-mono">nemoclaw deploy</code> 命令是实验性的，可能无法按预期工作。</p>
+        </div>
+
+        <div class="code-block mb-6">
+          <div class="code-header"><div class="dots"><span class="dot bg-red-500/60"></span><span class="dot bg-yellow-500/60"></span><span class="dot bg-green-500/60"></span></div><span>terminal</span></div>
+          <pre class="font-mono text-sm"><span class="text-nv-muted">$</span> <span class="text-nv-green">nemoclaw</span> deploy &lt;instance-name&gt;</pre>
+        </div>
+
+        <p class="text-nv-muted text-sm mb-4">部署脚本在 VM 上执行以下步骤：</p>
+        <ol class="space-y-2 mb-10 text-sm text-nv-muted list-decimal list-inside">
+          <li>安装 Docker 和 NVIDIA Container Toolkit（如果存在 GPU）</li>
+          <li>安装 OpenShell CLI</li>
+          <li>运行 nemoclaw 设置以创建网关、注册提供商并启动沙箱</li>
+          <li>启动辅助服务（Telegram 桥接、cloudflared 隧道）</li>
+        </ol>
+
+        <p class="text-nv-muted text-sm mb-3">配置 GPU 类型：</p>
+        <div class="code-block">
+          <div class="code-header"><div class="dots"><span class="dot bg-red-500/60"></span><span class="dot bg-yellow-500/60"></span><span class="dot bg-green-500/60"></span></div><span>terminal</span></div>
+          <pre class="font-mono text-sm"><span class="text-nv-muted">$</span> <span class="text-nv-green">export</span> NEMOCLAW_GPU=<span class="text-orange-300">"a2-highgpu-1g:nvidia-tesla-a100:2"</span>
+<span class="text-nv-muted">$</span> <span class="text-nv-green">nemoclaw</span> deploy &lt;instance-name&gt;</pre>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Telegram -->
+      <section id="telegram" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">Telegram 桥接</h2>
+        <p class="text-nv-muted mb-8">在 Telegram 机器人和沙箱内运行的 OpenClaw 代理之间转发消息。</p>
+
+        <div class="space-y-4">
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-white mb-2">① 创建机器人</h4>
+            <p class="text-nv-muted text-xs">在 Telegram 中向 <a href="https://t.me/BotFather" class="text-nv-green hover:underline">BotFather</a> 发送 <code class="font-mono text-nv-lime">/newbot</code> 并获取令牌。</p>
+          </div>
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-white mb-2">② 设置环境变量</h4>
+            <div class="code-block mt-2">
+              <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">$</span> <span class="text-nv-green">export</span> TELEGRAM_BOT_TOKEN=&lt;your-bot-token&gt;</pre>
+            </div>
+          </div>
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-white mb-2">③ 启动服务</h4>
+            <div class="code-block mt-2">
+              <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">$</span> <span class="text-nv-green">nemoclaw</span> start</pre>
+            </div>
+          </div>
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-white mb-2">④ 限制访问（可选）</h4>
+            <div class="code-block mt-2">
+              <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">$</span> <span class="text-nv-green">export</span> ALLOWED_CHAT_IDS=<span class="text-orange-300">"123456789,987654321"</span>
+<span class="text-nv-muted">$</span> <span class="text-nv-green">nemoclaw</span> start</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Monitoring -->
+      <section id="monitoring" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">监控</h2>
+        <p class="text-nv-muted mb-8">使用 NemoClaw 状态、日志和 TUI 工具检查沙箱健康状况、跟踪代理行为并诊断问题。</p>
+
+        <div class="grid md:grid-cols-3 gap-4 mb-10">
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-white mb-2">检查健康状况</h4>
+            <div class="code-block mt-2">
+              <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">$</span> <span class="text-nv-green">openclaw</span> nemoclaw status</pre>
+            </div>
+          </div>
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-white mb-2">查看日志</h4>
+            <div class="code-block mt-2">
+              <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">$</span> <span class="text-nv-green">openclaw</span> nemoclaw logs -f</pre>
+            </div>
+          </div>
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-white mb-2">监控网络活动</h4>
+            <div class="code-block mt-2">
+              <pre class="font-mono text-xs px-3 py-2"><span class="text-nv-muted">$</span> <span class="text-nv-green">openshell</span> term</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Troubleshooting -->
+        <div id="troubleshooting">
+          <h3 class="font-display text-lg font-semibold text-white mb-4">故障排除</h3>
+          <div class="overflow-x-auto">
+            <table class="doc-table">
+              <thead><tr><th>症状</th><th>解决方法</th></tr></thead>
+              <tbody>
+                <tr><td>沙箱显示为已停止</td><td>运行 <code>nemoclaw onboard</code> 重新创建沙箱</td></tr>
+                <tr><td>推理请求超时</td><td>验证提供商端点可到达，检查 <code>openclaw nemoclaw status</code></td></tr>
+                <tr><td>代理无法到达外部主机</td><td>使用 <code>openshell term</code> 打开 TUI 并批准被阻止的请求</td></tr>
+                <tr><td>蓝图运行失败</td><td>运行 <code>openclaw nemoclaw logs --run-id &lt;id&gt;</code> 查看错误</td></tr>
+                <tr><td>cgroup v2 错误</td><td>运行 <code>nemoclaw setup-spark</code> 应用修复</td></tr>
+                <tr><td>沙箱内状态显示"未运行"</td><td>在主机上运行 <code>openshell sandbox status</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Architecture -->
+      <section id="architecture" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">架构</h2>
+        <p class="text-nv-muted mb-10">NemoClaw 由 TypeScript 插件和 Python 蓝图两个主要组件构成。</p>
+
+        <div class="grid md:grid-cols-2 gap-6 mb-10">
+          <!-- Plugin structure -->
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-nv-green mb-4">NemoClaw 插件</h4>
+            <pre class="font-mono text-xs text-nv-muted leading-loose"><span class="text-white">nemoclaw/</span>
+├── <span class="text-white">src/</span>
+│   ├── index.ts          <span class="text-nv-muted">// 插件入口</span>
+│   ├── cli.ts            <span class="text-nv-muted">// 子命令接线</span>
+│   ├── <span class="text-white">commands/</span>
+│   │   ├── launch.ts     <span class="text-nv-muted">// 全新安装到 OpenShell</span>
+│   │   ├── connect.ts    <span class="text-nv-muted">// 交互式 shell</span>
+│   │   ├── status.ts     <span class="text-nv-muted">// 运行状态 + 健康状况</span>
+│   │   ├── logs.ts       <span class="text-nv-muted">// 流式日志</span>
+│   │   └── slash.ts      <span class="text-nv-muted">// /nemoclaw 聊天命令</span>
+│   └── <span class="text-white">blueprint/</span>
+│       ├── resolve.ts    <span class="text-nv-muted">// 版本解析</span>
+│       ├── fetch.ts      <span class="text-nv-muted">// 从 OCI 注册表下载</span>
+│       ├── verify.ts     <span class="text-nv-muted">// 摘要验证</span>
+│       ├── exec.ts       <span class="text-nv-muted">// 子进程执行</span>
+│       └── state.ts      <span class="text-nv-muted">// 持久状态</span>
+├── openclaw.plugin.json
+└── package.json</pre>
+          </div>
+          <!-- Blueprint structure -->
+          <div class="section-card">
+            <h4 class="font-display text-sm font-semibold text-nv-green mb-4">NemoClaw 蓝图</h4>
+            <pre class="font-mono text-xs text-nv-muted leading-loose"><span class="text-white">nemoclaw-blueprint/</span>
+├── blueprint.yaml        <span class="text-nv-muted">// 清单</span>
+├── <span class="text-white">orchestrator/</span>
+│   └── runner.py         <span class="text-nv-muted">// CLI 运行器</span>
+└── <span class="text-white">policies/</span>
+    └── openclaw-sandbox.yaml  <span class="text-nv-muted">// 基线策略</span></pre>
+            <div class="mt-6">
+              <h5 class="text-xs text-white font-medium mb-2">设计原则</h5>
+              <ul class="space-y-2 text-xs text-nv-muted">
+                <li class="flex gap-2"><span class="text-nv-green">▸</span> 薄插件，版本化蓝图</li>
+                <li class="flex gap-2"><span class="text-nv-green">▸</span> 尊重 CLI 边界</li>
+                <li class="flex gap-2"><span class="text-nv-green">▸</span> 供应链安全 — 不可变、摘要验证</li>
+                <li class="flex gap-2"><span class="text-nv-green">▸</span> 可重现设置</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Commands -->
+      <section id="commands" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">命令参考</h2>
+        <p class="text-nv-muted mb-10">NemoClaw 提供插件命令（<code class="font-mono text-nv-lime text-sm">openclaw nemoclaw</code>）和独立主机命令（<code class="font-mono text-nv-lime text-sm">nemoclaw</code>）两个接口。</p>
+
+        <h3 class="font-display text-lg font-semibold text-white mb-4">主机命令</h3>
+        <div class="overflow-x-auto mb-10">
+          <table class="doc-table">
+            <thead><tr><th>命令</th><th>描述</th></tr></thead>
+            <tbody>
+              <tr><td><code>nemoclaw onboard</code></td><td>交互式设置向导</td></tr>
+              <tr><td><code>nemoclaw list</code></td><td>列出所有注册的沙箱</td></tr>
+              <tr><td><code>nemoclaw deploy &lt;instance&gt;</code></td><td>通过 Brev 部署到远程 GPU 实例（实验性）</td></tr>
+              <tr><td><code>nemoclaw &lt;名称&gt; connect</code></td><td>连接到沙箱的交互式 shell</td></tr>
+              <tr><td><code>nemoclaw &lt;名称&gt; status</code></td><td>显示沙箱状态和推理配置</td></tr>
+              <tr><td><code>nemoclaw &lt;名称&gt; logs [--follow]</code></td><td>查看沙箱日志</td></tr>
+              <tr><td><code>nemoclaw &lt;名称&gt; destroy</code></td><td>停止 NIM 容器并删除沙箱</td></tr>
+              <tr><td><code>nemoclaw &lt;名称&gt; policy-add</code></td><td>向沙箱添加策略预设</td></tr>
+              <tr><td><code>nemoclaw &lt;名称&gt; policy-list</code></td><td>列出可用的策略预设</td></tr>
+              <tr><td><code>nemoclaw start</code> / <code>stop</code> / <code>status</code></td><td>管理辅助服务</td></tr>
+              <tr><td><code>nemoclaw setup-spark</code></td><td>在 DGX Spark 上设置（需 sudo）</td></tr>
+              <tr><td><code>openshell term</code></td><td>启动 OpenShell TUI</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="font-display text-lg font-semibold text-white mb-4">插件命令</h3>
+        <div class="overflow-x-auto">
+          <table class="doc-table">
+            <thead><tr><th>命令</th><th>描述</th></tr></thead>
+            <tbody>
+              <tr><td><code>openclaw nemoclaw launch [--profile ...]</code></td><td>在 OpenShell 沙箱中引导 OpenClaw</td></tr>
+              <tr><td><code>openclaw nemoclaw status [--json]</code></td><td>显示沙箱健康状况和推理信息</td></tr>
+              <tr><td><code>openclaw nemoclaw logs [-f] [-n] [--run-id]</code></td><td>流式传输日志</td></tr>
+              <tr><td><code>/nemoclaw status</code></td><td>聊天内斜杠命令显示状态</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Inference Profiles -->
+      <section id="inference-profiles" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">推理配置文件</h2>
+        <p class="text-nv-muted mb-8">NemoClaw 附带在 <code class="font-mono text-nv-lime text-sm">blueprint.yaml</code> 中定义的推理配置文件。</p>
+
+        <div class="section-card mb-8">
+          <h4 class="font-display text-sm font-semibold text-nv-green mb-3">default — NVIDIA 云</h4>
+          <div class="grid sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p class="text-nv-muted text-xs">提供商类型</p>
+              <p class="text-white font-mono text-sm">nvidia</p>
+            </div>
+            <div>
+              <p class="text-nv-muted text-xs">端点</p>
+              <p class="text-white font-mono text-sm">https://integrate.api.nvidia.com/v1</p>
+            </div>
+            <div>
+              <p class="text-nv-muted text-xs">模型</p>
+              <p class="text-white font-mono text-sm">nvidia/nemotron-3-super-120b-a12b</p>
+            </div>
+            <div>
+              <p class="text-nv-muted text-xs">凭证</p>
+              <p class="text-white font-mono text-sm">NVIDIA_API_KEY 环境变量</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header"><div class="dots"><span class="dot bg-red-500/60"></span><span class="dot bg-yellow-500/60"></span><span class="dot bg-green-500/60"></span></div><span>运行时切换模型</span></div>
+          <pre class="font-mono text-sm"><span class="text-nv-muted">$</span> <span class="text-nv-green">openshell</span> inference set --provider nvidia-nim --model &lt;model-name&gt;</pre>
+        </div>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Policy Reference -->
+      <section id="policy-ref" class="max-w-4xl mx-auto px-6 py-20">
+        <h2 class="font-display text-2xl md:text-3xl font-bold text-white mb-3">网络策略参考</h2>
+        <p class="text-nv-muted mb-8">基线策略定义在 <code class="font-mono text-nv-lime text-sm">nemoclaw-blueprint/policies/openclaw-sandbox.yaml</code> 中。</p>
+
+        <h3 class="font-display text-lg font-semibold text-white mb-4">文件系统</h3>
+        <div class="overflow-x-auto mb-10">
+          <table class="doc-table">
+            <thead><tr><th>路径</th><th>访问</th></tr></thead>
+            <tbody>
+              <tr><td><code>/sandbox</code>, <code>/tmp</code>, <code>/dev/null</code></td><td>读写</td></tr>
+              <tr><td><code>/usr</code>, <code>/lib</code>, <code>/proc</code>, <code>/dev/urandom</code>, <code>/app</code>, <code>/etc</code>, <code>/var/log</code></td><td>只读</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="font-display text-lg font-semibold text-white mb-4">默认允许的端点</h3>
+        <div class="overflow-x-auto">
+          <table class="doc-table">
+            <thead><tr><th>策略</th><th>端点</th><th>二进制文件</th><th>规则</th></tr></thead>
+            <tbody>
+              <tr><td><code>claude_code</code></td><td><code>api.anthropic.com:443</code> 等</td><td><code>/usr/local/bin/claude</code></td><td>所有方法</td></tr>
+              <tr><td><code>nvidia</code></td><td><code>integrate.api.nvidia.com:443</code> 等</td><td><code>claude</code>, <code>openclaw</code></td><td>所有方法</td></tr>
+              <tr><td><code>github</code></td><td><code>github.com:443</code></td><td><code>gh</code>, <code>git</code></td><td>所有方法</td></tr>
+              <tr><td><code>github_rest_api</code></td><td><code>api.github.com:443</code></td><td><code>gh</code></td><td>GET, POST, PATCH, PUT, DELETE</td></tr>
+              <tr><td><code>clawhub</code></td><td><code>clawhub.com:443</code></td><td><code>openclaw</code></td><td>GET, POST</td></tr>
+              <tr><td><code>openclaw_api</code></td><td><code>openclaw.ai:443</code></td><td><code>openclaw</code></td><td>GET, POST</td></tr>
+              <tr><td><code>openclaw_docs</code></td><td><code>docs.openclaw.ai:443</code></td><td><code>openclaw</code></td><td>仅 GET</td></tr>
+              <tr><td><code>npm_registry</code></td><td><code>registry.npmjs.org:443</code></td><td><code>openclaw</code>, <code>npm</code></td><td>仅 GET</td></tr>
+              <tr><td><code>telegram</code></td><td><code>api.telegram.org:443</code></td><td>任何</td><td>GET, POST on <code>/bot*/**</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="text-nv-muted text-xs mt-3">所有端点使用 TLS 终止并在端口 443 强制执行。</p>
+      </section>
+
+      <div class="glow-line max-w-4xl mx-auto"></div>
+
+      <!-- Footer -->
+      <footer class="max-w-4xl mx-auto px-6 py-16">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 mb-8">
+          <div class="flex items-center gap-2">
+            <svg class="w-5 h-5 text-nv-green" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+            <span class="font-display font-semibold text-white">NemoClaw</span>
+          </div>
+          <div class="flex flex-wrap gap-4 text-sm">
+            <a href="https://github.com/NVIDIA/NemoClaw" target="_blank" class="text-nv-muted hover:text-nv-green transition">GitHub</a>
+            <a href="https://github.com/NVIDIA/OpenShell" target="_blank" class="text-nv-muted hover:text-nv-green transition">OpenShell</a>
+            <a href="https://openclaw.ai" target="_blank" class="text-nv-muted hover:text-nv-green transition">OpenClaw</a>
+            <a href="https://build.nvidia.com" target="_blank" class="text-nv-muted hover:text-nv-green transition">build.nvidia.com</a>
+            <a href="https://brev.nvidia.com" target="_blank" class="text-nv-muted hover:text-nv-green transition">Brev</a>
+          </div>
+        </div>
+        <div class="border-t border-nv-border pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <p class="text-nv-muted text-xs">© 2025-2026, NVIDIA Corporation. 保留所有权利。</p>
+          <p class="text-nv-muted text-xs">采用 <a href="https://github.com/NVIDIA/NemoClaw/blob/main/LICENSE" class="text-nv-green hover:underline">Apache License 2.0</a> 许可证</p>
+        </div>
+      </footer>
+
+    </main>
+  </div>
+
+  <script>
+    function toggleSidebar() {
+      document.getElementById('sidebarPanel').classList.toggle('open');
+      document.getElementById('sidebarOverlay').classList.toggle('open');
+    }
+
+    // Close sidebar on link click (mobile)
+    document.querySelectorAll('.sidebar-link').forEach(link => {
+      link.addEventListener('click', () => {
+        document.getElementById('sidebarPanel').classList.remove('open');
+        document.getElementById('sidebarOverlay').classList.remove('open');
+      });
+    });
+
+    // Active sidebar link on scroll
+    const sections = document.querySelectorAll('section[id], div[id]');
+    const sidebarLinks = document.querySelectorAll('.sidebar-link');
+
+    window.addEventListener('scroll', () => {
+      let current = '';
+      sections.forEach(section => {
+        const top = section.offsetTop - 100;
+        if (window.scrollY >= top) current = section.getAttribute('id');
+      });
+      sidebarLinks.forEach(link => {
+        link.classList.remove('active');
+        if (link.getAttribute('href') === '#' + current) link.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>
