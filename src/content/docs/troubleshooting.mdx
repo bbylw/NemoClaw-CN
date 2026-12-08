@@ -1,0 +1,78 @@
+---
+title: 常见问题
+description: 安装、网络、推理与沙箱问题的排查顺序。
+---
+
+先定位是哪一层出问题，再动手改：NemoClaw 层用 `nemoclaw <name> status`，
+主机与网关用 `nemoclaw doctor`，底层沙箱用 `openshell sandbox list`。
+
+## 安装
+
+| 现象 | 处理 |
+| --- | --- |
+| `permission denied` 访问 Docker | 把用户加入 `docker` 组后重新登录，或用 `newgrp docker`；共享主机请走组织批准的路径。 |
+| 找不到 `strings` | 安装 `binutils`：`sudo apt-get install -y binutils`，然后重跑安装器。 |
+| 找不到 `zstd` | Debian / Ubuntu 上安装器会尝试安装；其他发行版请先手动安装。 |
+| 内存不足 / OOM | 至少 8 GB 内存；不足时配置 8 GB 交换空间，但性能会下降。 |
+| cgroup v2 报错 | Ubuntu 24.04、DGX Spark 或 WSL2 上，在 `/etc/docker/daemon.json` 配置 `"default-cgroupns-mode": "host"`，运行 `nemoclaw setup-spark` 后重试。 |
+| Windows 安装失败 | 先完成 WSL2 与 Docker Desktop 的准备工作，再运行安装器。 |
+
+## 网络
+
+| 现象 | 处理 |
+| --- | --- |
+| 智能体访问外部主机被拒 | 这是预期行为。`openshell term` 里批准，或把端点加入策略预设。 |
+| 批准的端点重启后失效 | 批准只对当前会话生效；要持久化请修改策略文件并重新引导。 |
+| 内部地址被拦 | 用 `--trusted-private-host <host-or-ip>` 精确放行，不要关闭整层策略。 |
+| 端点无法被 L7 检查 | 评估后再配置范围受限的 raw TLS 直通。 |
+
+## 推理
+
+| 现象 | 处理 |
+| --- | --- |
+| 请求超时 | 确认端点可达，检查 `nemoclaw <name> inference get` 的路由，必要时调大超时。 |
+| 401 / 403 | 凭据无效或过期：`nemoclaw credentials reset <provider>` 后重新注册。 |
+| 模型不存在 | 提供商校验会拦住这类配置；换用该提供商支持的模型 ID。 |
+| 首次本地模型很慢 | vLLM / Ollama 首次加载模型需要时间，先等待再判断超时。 |
+| 流式输出异常 | 检查提供商是否支持流式；部分兼容端点需要显式开启。 |
+
+## 沙箱
+
+| 现象 | 处理 |
+| --- | --- |
+| 状态显示已停止 | `nemoclaw <name> start`；仍失败则 `nemoclaw <name> recover`。 |
+| 网关连接异常 | `nemoclaw <name> gateway restart`。 |
+| 沙箱内看不到主机状态 | 预期行为；主机级信息只能在主机上查。 |
+| 技能或配置被改坏 | `nemoclaw <name> rebuild`，重建前会自动备份工作区。 |
+| 升级后行为不一致 | `nemoclaw upgrade-sandboxes --check` 逐条看诊断。 |
+| 磁盘被镜像占满 | `nemoclaw gc --dry-run` 确认后清理孤立镜像。 |
+
+## 收集证据
+
+```bash
+nemoclaw doctor --json > doctor.json
+nemoclaw my-assistant debug --output ./nemoclaw-debug.tar.gz
+nemoclaw my-assistant logs --since 30m > logs.txt
+```
+
+提交 issue 时附上这些输出（先确认其中没有密钥），并说明平台、容器运行时与版本：
+
+```bash
+nemoclaw --version
+```
+
+## 卸载与重装
+
+```bash
+nemoclaw uninstall --keep-openshell
+nemoclaw update --fresh --yes
+```
+
+`uninstall` 默认保留沙箱备份与用户数据；`--destroy-user-data` 会删除它们，执行前请确认。
+`update --fresh` 重新拉取维护版本，不重置引导状态。
+
+## 相关内容
+
+- [平台支持](/platforms)
+- [CLI 参考](/cli)
+- [社区与支持](/community)

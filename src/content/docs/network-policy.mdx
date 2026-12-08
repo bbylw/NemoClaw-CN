@@ -1,0 +1,101 @@
+---
+title: 网络策略
+description: 基线策略、操作员审批流程，以及静态与动态修改出口规则的方式。
+---
+
+网络策略决定智能体能连到哪些主机、用什么方法、从哪个二进制发起。默认策略是拒绝，
+放行需要显式条目。
+
+## 基线策略
+
+沙箱以蓝图提供的基线预设启动：
+
+- **`endpoints`**：允许到达的主机与端口；
+- **`binaries`**：允许使用该端点的可执行文件；
+- **`rules`**：允许的 HTTP 方法与路径。
+
+策略预设按层级组合。引导时可以选择：
+
+| 模式 | 行为 |
+| --- | --- |
+| `suggested`（默认） | 应用层级默认值，并保留已经应用的额外预设。 |
+| `custom` | 只应用 `NEMOCLAW_POLICY_PRESETS` 中列出的可选预设，未列出的会被移除。 |
+| `skip` | 不添加层级默认值，保留已应用的可选预设。 |
+
+无论哪种模式，个人层级都会保留 `personal-open-internet`，否则智能体无法访问公网。
+
+## 批准被拦截的请求
+
+当智能体访问未列出的主机时，OpenShell 拦截并显示在 TUI 中：
+
+```bash
+openshell term
+```
+
+被拦截的请求会给出目标主机与端口、发起请求的二进制、以及可用的 HTTP 方法与路径。
+
+- **批准**：把端点加入**当前会话**的运行策略；
+- **拒绝**：端点保持阻断。
+
+批准的条目不会写回基线策略文件，沙箱停止后失效。
+
+## 查看与修改
+
+```bash
+nemoclaw my-assistant policy list
+nemoclaw my-assistant policy get --raw
+nemoclaw my-assistant policy add <preset>
+nemoclaw my-assistant policy remove <preset>
+```
+
+自定义预设：
+
+```bash
+nemoclaw my-assistant policy add --from-file ./preset.yaml
+nemoclaw my-assistant policy add --from-dir ./presets/
+nemoclaw my-assistant policy add --from-file ./preset.yaml --dry-run
+```
+
+`--dry-run` 只预览会打开的端点，不落地变更。访问 RFC1918、CGNAT 或 IPv6 ULA 地址时，
+需要用 `--trusted-private-host <exact-host-or-ip>` 显式信任具体主机。
+
+## 替换整份在线策略
+
+需要整体审计或重写时，走导出、编辑、替换：
+
+```bash
+nemoclaw my-assistant policy get > policy.yaml
+# 编辑 policy.yaml
+nemoclaw my-assistant policy add --from-file policy.yaml
+```
+
+变更前先 `--dry-run` 确认增量，再应用。
+
+## 原始 TLS 直通
+
+某些端点无法被 L7 检查（例如双向 TLS 或自定义协议）。此时可以配置限定范围的
+raw TLS 直通：策略按主机与端口放行，OpenShell 不再解析内容。这是有意放宽，
+只应针对确知的服务使用。
+
+## 让智能体理解策略
+
+智能体遇到网络失败时，往往误判为重试或换域名。可以生成脱敏的策略摘要，
+让它在沙箱内读到「哪些能连、为什么被拒」：
+
+```bash
+nemoclaw my-assistant policy explain --write
+```
+
+`--write` 会刷新沙箱内的 `POLICY.md`；`--json` 输出结构化结果供工具消费。
+
+## 常见集成示例
+
+- 放行包管理器与代码托管，用于安装依赖；
+- 放行消息渠道 API，用于通知；
+- 放行内部 MCP 端点，并配合 `--deny-tool` 限制具体工具。
+
+## 相关内容
+
+- [安全与最佳实践](/security)
+- [CLI 参考](/cli)
+- [常见问题](/troubleshooting)

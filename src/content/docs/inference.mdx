@@ -1,0 +1,84 @@
+---
+title: 推理与模型
+description: 托管推理提供商、模型路由、切换模型与限制配置。
+---
+
+智能体的推理请求不会直接离开沙箱。OpenShell 拦截每次调用，注入凭据，再转发到配置的
+提供商；对智能体来说，它只是在和一个本地端点说话。
+
+## 提供商类型
+
+| 类型 | 示例 | 说明 |
+| --- | --- | --- |
+| NVIDIA 端点 | `build.nvidia.com` 上的 Nemotron 系列 | 默认路径，需要 NVIDIA API Key。 |
+| 托管兼容提供商 | OpenAI Chat Completions、Anthropic Messages API | 凭据由网关侧托管，可配自定义 Base URL。 |
+| 本地推理 | Ollama、托管 vLLM、llama.cpp | 适合离线或数据不出主机的场景。 |
+
+引导时会做提供商校验：凭据是否可用、模型是否存在、API 与流式行为是否符合预期。
+校验失败时引导会给出具体缺项，而不是留到第一次对话才报错。
+
+## 配置时机
+
+推理路由可以在引导时选择，也可以之后修改：
+
+```bash
+# 引导时选择一个服务预设
+nemoclaw onboard --profile <profile-id>
+
+# 查看当前路由
+nemoclaw inference get
+nemoclaw my-assistant inference get
+
+# 修改路由
+nemoclaw inference set
+```
+
+`nemoclaw profiles list` 会列出可用的服务预设；`--profile` 是通用参数，
+不引入模型专用命令。
+
+## 模型限制
+
+上下文窗口与输出上限按沙箱记录：
+
+```bash
+nemoclaw my-assistant config get --key <dotpath>
+```
+
+需要修改时，通过配置导出 / 修改 / 重建的路径完成，避免在手改的容器里漂移。
+OpenClaw 侧还可以声明推理模式、推理力度与输入模态等模型能力。
+
+## 超时
+
+推理请求、提供商校验、沙箱就绪与恢复各有独立超时。网络较慢或本地模型首次加载较久时，
+先调大对应超时，再排查链路。
+
+## 工具披露
+
+OpenClaw 沙箱默认使用渐进式工具披露（`progressive`）：模型只看到按需加载的工具子集，
+避免把全部 schema 塞进上下文。可以在引导时选择 `direct`：
+
+```bash
+nemoclaw onboard --tool-disclosure direct
+```
+
+模型能力矩阵可能把某些模型的 `progressive` 自动降级为直接暴露，但记录下来的偏好不变。
+
+## 凭据
+
+```bash
+nemoclaw credentials add <PROVIDER> --type nvidia
+nemoclaw credentials reset <PROVIDER>
+```
+
+凭据保存在网关侧，主机上只有引用。轮换流程见[安全与最佳实践](/security)。
+
+<Aside type="caution" title="不要把密钥写进沙箱">
+  智能体可读的工作区不应该出现长期有效的 API Key。需要给智能体访问某个服务时，
+  优先使用托管凭据或策略放行，而不是把密钥复制进 `/sandbox`。
+</Aside>
+
+## 相关内容
+
+- [网络策略](/network-policy)
+- [平台支持](/platforms)
+- [常见问题](/troubleshooting)

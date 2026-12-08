@@ -1,0 +1,78 @@
+---
+title: 支持的智能体
+description: OpenClaw、Hermes 与 LangChain Deep Agents Code 的差异、选择建议与引导方式。
+---
+
+NemoClaw 不实现自己的编排层。它把受支持的运行时装进各自的沙箱镜像，并准备好集成层、
+推理路由与策略；智能体本身仍然是原来的那个。
+
+## 运行时对照
+
+| 运行时 | 定位 | 默认 | 入口 |
+| --- | --- | --- | --- |
+| [OpenClaw](https://openclaw.ai) | 常驻个人助手：技能、记忆、消息渠道 | 是 | `openclaw` / `openclaw tui` |
+| [Hermes](https://get-hermes.ai/) | 面向模型池与路由的终端智能体 | 否 | `hermes` |
+| [LangChain Deep Agents Code](https://docs.langchain.com/oss/python/deepagents/code/overview) | 面向仓库与多步任务的编码智能体 | 否 | `dcode` |
+
+### OpenClaw
+
+默认路径。适合需要长期在线、通过 WhatsApp、Telegram、Slack 等渠道对话的个人或小团队助手。
+NemoClaw 会为它准备技能目录、工作区持久化与渠道桥接。
+
+### Hermes
+
+适合需要主机级模型路由与模型池的场景：托管推理侧提供路由策略，本地推理服务器也有对应的
+选择与比较指引。连接轻量终端时，NemoClaw 可能安装托管的 `nemoclaw-light` 皮肤以改善可读性，
+并在不再需要时移除该托管状态，同时保留用户自己选择的皮肤。
+
+### LangChain Deep Agents Code
+
+适合把计划、文件式上下文、记忆与子智能体委派放进沙箱的编码任务。可以按线程配置自动批准，
+也可以选择开启托管链路追踪导出。
+
+## 选择建议
+
+- **只是想先跑起来** → OpenClaw。安装器默认就是它，预设也最完整。
+- **要接多模型或本地模型池** → Hermes。
+- **要在仓库里做多步编码任务** → Deep Agents Code。
+- **需要多个智能体协作** → 在 OpenClaw 沙箱里用声明式清单（`agents.yaml`）预先烘焙二级智能体，
+  或使用 Deep Agents 的子智能体委派。
+
+## 引导时指定运行时
+
+交互式引导会询问运行时。非交互安装用环境变量：
+
+```bash
+curl -fsSL https://www.nvidia.com/nemoclaw.sh | \
+  NEMOCLAW_AGENT=hermes \
+  NEMOCLAW_SANDBOX_NAME=hermes-lab \
+  NEMOCLAW_ACCEPT_THIRD_PARTY_SOFTWARE=1 \
+  bash
+```
+
+已经有 CLI 时，直接走 `onboard`：
+
+```bash
+nemoclaw onboard --agent deepagents --name dcode-sandbox
+```
+
+`--agent` 的取值与引导向导里列出的运行时一致；`--non-interactive` 配合 `--profile` 可以完全无人值守。
+
+## 多智能体清单
+
+OpenClaw 沙箱支持从签入仓库的 `agents.yaml` 烘焙二级智能体，包括每个智能体各自的模型与
+OpenClaw 原生的子智能体委派：
+
+```bash
+nemoclaw onboard --agents ./agents.yaml --name team-hub
+```
+
+<Aside type="note" title="切换运行时">
+  运行时在引导时确定，并写入沙箱记录。要改用另一个运行时，请新建沙箱，而不是在原有沙箱内切换。
+</Aside>
+
+## 相关内容
+
+- [快速开始](/quickstart)
+- [推理与模型](/inference)
+- [沙箱运维](/sandboxes)

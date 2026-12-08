@@ -1,0 +1,139 @@
+---
+title: 快速开始
+description: 从一台干净的机器到第一个沙箱智能体，大约十分钟。
+---
+
+这一页走完最短路径：检查前置条件、安装 NemoClaw、完成引导、连接沙箱并与智能体对话。
+
+## 前置条件
+
+### 硬件
+
+| 资源 | 最低 | 推荐 |
+| --- | --- | --- |
+| CPU | 4 vCPU | 4+ vCPU |
+| 内存 | 8 GB | 16 GB |
+| 磁盘 | 20 GB 可用 | 40 GB 可用 |
+
+沙箱镜像压缩后约 2.4 GB。镜像推送期间，容器运行时、k3s 与 OpenShell 网关会与导出管道并行运行，
+管道在内存中缓冲解压后的层。内存小于 8 GB 时可能触发 OOM killer；无法加内存的话，配置至少
+8 GB 交换空间可以绕过，但会变慢。
+
+### 软件
+
+| 依赖 | 版本 / 说明 |
+| --- | --- |
+| Node.js | 22.19 或更高 |
+| npm | 10 或更高 |
+| 容器运行时 | Docker Engine、Docker Desktop 或 Colima（默认）；符合条件的原生 Linux / WSL2 可用 rootless Podman |
+| 平台 | Linux、DGX Spark、macOS（Apple Silicon）、Windows WSL2 等，详见[平台支持](/platforms) |
+
+在原生 Linux 或 WSL2 上，安装器会先检查 Docker，再安装 NemoClaw CLI；缺少 Docker 时会下载官方
+便捷脚本、请求 `sudo` 并在 systemd 可用时启动服务。安装器还可能安装 `zstd` 与 `binutils`
+（`strings` 用于校验 OpenShell 二进制）。
+
+<Aside type="caution" title="Docker 组权限">
+  默认 Docker 路径需要访问 Docker。把用户加入 `docker` 组等于授予 root 级影响力，
+  只应在可信的本机开发机上这么做；共享或受管系统请使用组织批准的访问方式。
+</Aside>
+
+## 安装
+
+```bash
+curl -fsSL https://www.nvidia.com/nemoclaw.sh | bash
+```
+
+安装器会安装缺失的 Node.js，然后进入引导向导：创建沙箱、配置推理、应用安全策略。
+在受支持的 DGX 或 WSL 主机上，会先出现：
+
+```text
+Run express install with these settings? [Y/n]:
+```
+
+回车即使用该平台的推荐预设（默认安装 OpenClaw）。想改选 Hermes 或 LangChain Deep Agents Code、
+自定义沙箱名、推理提供商与模型，输入 `n` 进入交互式选择。
+
+非交互环境可以用环境变量固定选择：
+
+```bash
+curl -fsSL https://www.nvidia.com/nemoclaw.sh | \
+  NEMOCLAW_AGENT=openclaw \
+  NEMOCLAW_SANDBOX_NAME=my-assistant \
+  NEMOCLAW_ACCEPT_THIRD_PARTY_SOFTWARE=1 \
+  bash -s -- --local-model-runtime=vllm
+```
+
+安装完成后会打印运行环境摘要：
+
+```text
+──────────────────────────────────────────────────
+Sandbox  my-assistant (Landlock + seccomp + netns)
+Model    nvidia/nemotron-3-super-120b-a12b
+──────────────────────────────────────────────────
+Run:     nemoclaw my-assistant connect
+Status:  nemoclaw my-assistant status
+Logs:    nemoclaw my-assistant logs --follow
+──────────────────────────────────────────────────
+```
+
+## 连接沙箱
+
+```bash
+nemoclaw my-assistant connect
+```
+
+这会打开沙箱内的交互式 shell。OpenClaw 沙箱里可以直接启动 TUI：
+
+```bash
+sandbox@my-assistant:~$ openclaw tui
+```
+
+也可以只发一条消息并打印回复：
+
+```bash
+nemoclaw my-assistant agent --agent main -m "hello" --session-id test
+```
+
+## 验证安装
+
+<Steps>
+  <Step title="查看沙箱状态">
+    ```bash
+    nemoclaw my-assistant status
+    ```
+
+    输出会给出沙箱健康状态、蓝图运行信息与当前推理路由。
+  </Step>
+  <Step title="跑一次健康检查">
+    ```bash
+    nemoclaw my-assistant doctor
+    ```
+
+    它会检查 CLI 构建、Docker、OpenShell、网关容器、端口映射、沙箱状态、推理路由与隧道。
+  </Step>
+  <Step title="确认推理可用">
+    ```bash
+    nemoclaw my-assistant agent -m "用一句话介绍你自己"
+    ```
+
+    收到回复说明网关到推理端点的链路通了。
+  </Step>
+</Steps>
+
+## 批准第一条出口请求
+
+当智能体尝试访问策略里没有列出的主机时，OpenShell 会拦截并在 TUI 中等待审批：
+
+```bash
+openshell term
+```
+
+批准只对当前会话生效，不会写回基线策略文件。要让某个端点长期可用，请把它加入策略预设，
+参见[网络策略](/network-policy)。
+
+## 后续步骤
+
+- [选择智能体运行时](/agents)：OpenClaw、Hermes、Deep Agents 的差异。
+- [配置推理](/inference)：切换提供商、模型与超时。
+- [沙箱运维](/sandboxes)：日志、备份、重建与升级。
+- [常见问题](/troubleshooting)：装不上、连不通、请求被拦。

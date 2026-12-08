@@ -1,0 +1,78 @@
+---
+title: 平台支持
+description: 经过测试的平台、容器运行时，以及各平台已知的限制与额外准备。
+---
+
+平台矩阵来自上游仓库的 `ci/platform-matrix.json`，由 CI 与 QA 保持同步。这里列出常用条目，
+完整矩阵（含推迟项与 CI 覆盖）请参考上游的 Platform Support 页面。
+
+## 平台与状态
+
+| 平台 | 容器运行时 | 状态 | 备注 |
+| --- | --- | --- | --- |
+| DGX OS（Spark） | Docker | 已测试 | 标准安装器 + `nemoclaw onboard`。Express 默认托管 vLLM 服务预设；双 DGX Spark 的自动托管 vLLM 预设为实验性。 |
+| DGX OS（Station） | Docker | 已测试（有限制） | 在单台 DGX Station GB300 上按合格配置验证；部分组合仍需额外准备。 |
+| Linux | Docker | 已测试 | 主测试路径，Ubuntu 24.04 有主机级引导验证。其他发行版可能可用但未验证。 |
+| macOS（Apple Silicon） | Colima、Docker Desktop | 已测试（有限制） | 安装前先启动容器运行时；用 Homebrew Colima 时需同时安装 Docker CLI。 |
+| Windows WSL2 | Docker Desktop（WSL 后端）、合格 rootless Podman | 已测试（有限制） | 安装前按 Windows 准备页完成设置。 |
+| N1x Linux | Docker | 推迟 | 等待物理 Express 端到端测试通过。 |
+
+## Linux
+
+主测试路径。需要：
+
+- Docker Engine 或兼容的容器运行时；
+- `zstd`（Debian / Ubuntu 上安装器会尝试用 `apt-get` 安装）；
+- `binutils` 提供的 `strings`，用于校验 OpenShell 二进制。
+
+Ubuntu 24.04 默认启用 containerd 镜像存储，`nemoclaw onboard` 会自动构建带 `fuse-overlayfs`
+的集群镜像来绕过 k3s 的嵌套 overlay 限制，无需手工配置。
+
+## macOS（Apple Silicon）
+
+- 先用 Colima 或 Docker Desktop 启动运行时：
+
+  ```bash
+  brew install colima docker
+  colima start --cpu 4 --memory 8
+  docker info
+  ```
+
+- NemoClaw 使用 Docker 驱动的 OpenShell 网关路径，不需要单独安装或签名 VM 驱动。
+- 建议安装 Xcode Command Line Tools（`xcode-select --install`），Node 原生模块需要它。
+
+## Windows WSL2
+
+使用 WSL2 + Docker Desktop（WSL 后端），或符合资格说明的 rootless Podman。
+托管 llama.cpp 与 Windows 宿主 Ollama 在 WSL 下仍只支持 Docker Desktop；
+托管本地 vLLM 依赖 Docker，Docker 缺失时不可用（连接已运行的本地 vLLM 是另一条路径）。
+
+## Rootless Podman
+
+原生 Linux 与 WSL2 上可以显式选择 Podman：
+
+```bash
+NEMOCLAW_GATEWAY_RUNTIME=podman nemoclaw onboard
+```
+
+要求：
+
+- 原生 Podman 网关就绪检查需要 `lsof` 在 `PATH` 上，NemoClaw 不会替你安装；
+- 托管 llama.cpp 与部分本地运行时仍只走 Docker 路径。
+
+## 不要绕过 OpenShell 生命周期
+
+对 NemoClaw 管理的环境，需要创建或重建网关、沙箱时用 `nemoclaw onboard`。
+除非你打算自行管理 OpenShell，否则不要直接执行 `openshell self-update`、
+`npm update -g openshell` 或 `openshell sandbox create`。
+
+## 远程与无头主机
+
+在无头 Linux 服务器上通过 SSH 安装与运维是受支持的路径：安装器可在终端内完成引导，
+之后用 `nemoclaw <name> connect`、`logs`、`doctor` 远程检查。需要长时间运行的服务请配合
+`nemoclaw tunnel start` 与系统服务管理。
+
+## 相关内容
+
+- [快速开始](/quickstart)
+- [常见问题](/troubleshooting)

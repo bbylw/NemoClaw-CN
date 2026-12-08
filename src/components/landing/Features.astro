@@ -1,0 +1,91 @@
+---
+const features = [
+  {
+    title: "沙箱化执行",
+    body: "Landlock、seccomp 与网络命名空间共同生效，能力裁剪、只读根文件系统，仅 /sandbox 与 /tmp 可写。",
+    icon: "shield",
+  },
+  {
+    title: "托管推理路由",
+    body: "推理请求不直接离开沙箱，由 OpenShell 注入凭据并转发到 NVIDIA 端点、OpenAI、Anthropic 或本地 vLLM / Ollama。",
+    icon: "route",
+  },
+  {
+    title: "声明式网络策略",
+    body: "出口规则写在策略预设里；未列出的主机被拦截并在 TUI 中等待操作员批准，批准结果仅对当前会话生效。",
+    icon: "globe",
+  },
+  {
+    title: "托管集成与 MCP",
+    body: "消息渠道、技能与 MCP 服务器按沙箱注册，凭据留在网关侧，工具调用可被 deny 规则拦截。",
+    icon: "plug",
+  },
+  {
+    title: "状态与备份",
+    body: "主目录由 OpenShell 持久化，重建前自动做整工作区备份，会话记录可导出为目录或 tgz。",
+    icon: "archive",
+  },
+  {
+    title: "全生命周期运维",
+    body: "onboard、list、doctor、logs、update、upgrade-sandboxes：从首次安装到版本对齐都由一条 CLI 收口。",
+    icon: "pulse",
+  },
+];
+---
+
+<section class="border-b border-border">
+  <div class="mx-auto max-w-6xl px-4 py-16 md:px-6 md:py-24">
+    <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div class="max-w-2xl">
+        <p class="nc-eyebrow">核心能力</p>
+        <h2 class="mt-3 text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl">
+          一条策略，管住智能体能碰到的每一样东西
+        </h2>
+      </div>
+      <a href="/how-it-works" class="text-sm font-medium text-[color:var(--nc-green-ink)] no-underline hover:underline">
+        了解架构细节 →
+      </a>
+    </div>
+
+    <div class="mt-12 grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
+      {features.map((feature) => (
+        <div class="group bg-card p-6 transition-colors hover:bg-muted/60">
+          <span class="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--nc-line)] bg-[var(--nc-wash)] text-[color:var(--nc-green-ink)]">
+            <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true">
+              {feature.icon === "shield" && (
+                <path d="M12 3 20 6v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              )}
+              {feature.icon === "route" && (
+                <>
+                  <circle cx="6" cy="6" r="2.4" stroke="currentColor" stroke-width="1.6" />
+                  <circle cx="18" cy="18" r="2.4" stroke="currentColor" stroke-width="1.6" />
+                  <path d="M8.4 6H14a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 4h5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </>
+              )}
+              {feature.icon === "globe" && (
+                <>
+                  <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6" />
+                  <path d="M3.5 12h17M12 3.5c2.4 2.6 3.6 5.4 3.6 8.5S14.4 17.9 12 20.5c-2.4-2.6-3.6-5.4-3.6-8.5S9.6 6.1 12 3.5Z" stroke="currentColor" stroke-width="1.6" />
+                </>
+              )}
+              {feature.icon === "plug" && (
+                <path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-5 5 5 5 0 0 1-5-5V8Zm5 8v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              )}
+              {feature.icon === "archive" && (
+                <>
+                  <path d="M4 7h16v13H4z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                  <path d="M3 3.5h18V7H3zM10 11h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </>
+              )}
+              {feature.icon === "pulse" && (
+                <path d="M3 12h4l2.5-6 4 13 2.5-7h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+              )}
+            </svg>
+          </span>
+          <h3 class="mt-4 text-[15px] font-semibold tracking-tight text-foreground">{feature.title}</h3>
+          <p class="mt-2 text-sm leading-6 text-muted-foreground">{feature.body}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

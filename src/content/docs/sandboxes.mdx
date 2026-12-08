@@ -1,0 +1,114 @@
+---
+title: 沙箱运维
+description: 列出、检查、恢复、备份、重建与升级沙箱的日常操作。
+---
+
+一个主机可以同时管理多个沙箱。日常操作都围绕 `nemoclaw <name> ...` 展开。
+
+## 列出与切换
+
+```bash
+nemoclaw list
+nemoclaw list --json
+nemoclaw use my-assistant
+```
+
+`use` 设定默认沙箱，之后的 `nemoclaw connect` 等命令可以省略名称。
+
+## 启动与连接
+
+```bash
+nemoclaw my-assistant launch      # 直接在终端启动智能体
+nemoclaw my-assistant connect     # 打开沙箱 shell
+nemoclaw my-assistant start       # 启动已停止的沙箱
+nemoclaw my-assistant stop
+```
+
+`launch` 会先做租约与预检，然后在你当前终端里启动智能体，而不是开一个 shell。
+分派完成后它会释放生命周期锁，其他运维命令仍可继续。
+
+## 状态与日志
+
+```bash
+nemoclaw my-assistant status
+nemoclaw my-assistant logs --follow
+nemoclaw my-assistant logs -n 200
+nemoclaw my-assistant logs --since 30m
+```
+
+健康检查：
+
+```bash
+nemoclaw doctor                    # 主机与网关
+nemoclaw my-assistant doctor       # 单个沙箱的完整链路
+nemoclaw my-assistant doctor --json
+nemoclaw my-assistant doctor --fix # 修复可变的配置文件权限
+```
+
+`doctor` 会检查 CLI 构建、Docker、OpenShell、网关容器、端口映射、沙箱状态、推理路由、
+配置提供商的模型调用、Ollama 可达性与隧道状态。
+
+## 在沙箱内执行
+
+```bash
+nemoclaw my-assistant exec -- ls -la /sandbox
+nemoclaw my-assistant exec --tty -- bash
+nemoclaw my-assistant exec --workdir /sandbox/project -- npm test
+```
+
+`--` 之后的内容原样传给沙箱内命令。`exec` 以沙箱用户运行，`HOME=/sandbox`。
+
+## 恢复与重建
+
+运行中的智能体进程异常时，先尝试恢复：
+
+```bash
+nemoclaw my-assistant recover
+nemoclaw my-assistant gateway restart
+```
+
+需要换镜像、改工具披露或修复损坏状态时重建：
+
+```bash
+nemoclaw my-assistant rebuild
+```
+
+重建是事务性的：会先做整工作区备份，保留支持的宿主状态，并在失败时留下恢复事务记录。
+MCP 服务器与提供商适配状态会尽量保留。
+
+## 备份与会话导出
+
+```bash
+nemoclaw backup-all
+nemoclaw my-assistant sessions export --format tar --out ./sessions.tgz
+```
+
+`backup-all` 遍历已注册沙箱。不可达的沙箱默认让命令失败，除非显式跳过；
+跳过意味着自上次成功备份以来的未提交状态不会进入备份。
+
+## 升级
+
+```bash
+nemoclaw update --check       # 看当前版本与维护版本
+nemoclaw update --yes         # 走受支持的安装器流程
+nemoclaw upgrade-sandboxes --check
+nemoclaw upgrade-sandboxes --auto
+```
+
+`upgrade-sandboxes --check` 会在检测到陈旧状态、未知版本、备份恢复条件或记录缺失时以非零退出，
+先逐条看诊断再选择修复方式，不要把 `--auto` 当默认动作。
+
+## 销毁
+
+```bash
+nemoclaw my-assistant destroy
+```
+
+销毁最后一个沙箱时，macOS 上无人值守模式会移除共享网关以释放监听端口，Linux 默认保留。
+可用 `--cleanup-gateway` / `--no-cleanup-gateway` 覆盖。
+
+## 相关内容
+
+- [CLI 参考](/cli)
+- [推理与模型](/inference)
+- [常见问题](/troubleshooting)

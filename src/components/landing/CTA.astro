@@ -1,0 +1,35 @@
+---
+const links = [
+  { label: "快速开始", href: "/quickstart", primary: true },
+  { label: "CLI 参考", href: "/cli", primary: false },
+];
+---
+
+<section class="border-b border-border">
+  <div class="mx-auto max-w-6xl px-4 py-16 md:px-6 md:py-20">
+    <div class="nc-cta relative overflow-hidden rounded-2xl border border-[color:var(--nc-line)] px-6 py-12 text-center md:px-12 md:py-16">
+      <p class="nc-eyebrow relative">Alpha · Apache 2.0</p>
+      <h2 class="relative mx-auto mt-4 max-w-2xl text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
+        先把安全边界立起来，再让智能体自己跑
+      </h2>
+      <p class="relative mx-auto mt-4 max-w-xl text-sm leading-7 text-muted-foreground sm:text-base">
+        安装、引导、批准一次出口请求——整个过程不到十分钟。需要帮助时，社区与 GitHub Discussions 都在。
+      </p>
+      <div class="relative mt-8 flex flex-wrap items-center justify-center gap-3">
+        {links.map((link) => (
+          <a
+            href={link.href}
+            class:list={[
+              "inline-flex h-11 items-center rounded-lg px-5 text-sm font-semibold no-underline transition",
+              link.primary
+                ? "bg-[var(--nc-green)] text-black hover:brightness-105"
+                : "border border-border bg-card text-foreground hover:border-[color:var(--nc-line-strong)] hover:bg-accent",
+            ]}
+          >
+            {link.label}
+          </a>
+        ))}
+      </div>
+    </div>
+  </div>
+</section>
