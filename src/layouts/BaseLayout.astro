@@ -72,6 +72,41 @@ const resolvedMarkdownUrl =
 <!doctype html>
 <html lang={lang} dir={dir}>
   <head>
+    {/* A cached page can outlive the hashed build files it points at. When one
+        fails to load, reload once so the page matches the current deployment. */}
+    <script is:inline>
+      (function () {
+        var key = "nc:asset-reload";
+        function reloadOnce() {
+          try {
+            if (sessionStorage.getItem(key) === "1") return;
+            sessionStorage.setItem(key, "1");
+          } catch (error) {}
+          window.location.reload();
+        }
+        window.addEventListener(
+          "error",
+          function (event) {
+            var el = event.target;
+            if (!el || !el.tagName) return;
+            if (el.tagName !== "SCRIPT" && el.tagName !== "LINK") return;
+            var url = el.src || el.href || "";
+            if (url.indexOf("/_astro/") === -1) return;
+            reloadOnce();
+          },
+          true,
+        );
+        window.addEventListener(
+          "load",
+          function () {
+            try {
+              sessionStorage.removeItem(key);
+            } catch (error) {}
+          },
+          { once: true },
+        );
+      })();
+    </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />
