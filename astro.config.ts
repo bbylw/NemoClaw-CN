@@ -37,6 +37,10 @@ const nimbusConfig = defineNimbusConfig({
 
 export default defineConfig({
   output: "static",
+  // Inline the CSS so a page still renders when a browser or CDN serves HTML
+  // cached from an earlier deploy: hashed stylesheets are deleted on the next
+  // build, and a missing stylesheet leaves the whole page unstyled.
+  build: { inlineStylesheets: "always" },
   vite: {
     plugins: [tailwindcss()],
   },
