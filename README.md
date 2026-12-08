@@ -1,6 +1,6 @@
-# NemoClaw 中文站
+# NemoClaw
 
-NVIDIA [NemoClaw](https://github.com/NVIDIA/NemoClaw) 的非官方中文文档与落地页，
+NVIDIA [NemoClaw](https://github.com/NVIDIA/NemoClaw) 的非官方文档与落地页，
 跟随上游 **v0.1.0**（2026-12-04 发布）。
 
 线上地址：<https://nemoclaw.ndjp.net>
@@ -52,7 +52,7 @@ src/
 
 ## 内容来源
 
-中文内容依据上游公开资料整理：
+内容依据上游公开资料整理：
 
 - 上游仓库 README 与 `v0.1.0` 发布说明
 - 官方文档 <https://docs.nvidia.com/nemoclaw/latest/>
