@@ -2,31 +2,31 @@
 const steps = [
   {
     n: "01",
-    title: "主机 CLI",
+    title: "编写部署文档",
     tag: "nemoclaw onboard",
-    body: "解析蓝图、校验摘要，把部署编译成 OpenTofu 图。",
+    body: "用交互式 onboarding 生成 YAML，或从受支持模板起步，分配全新的部署 UUID。",
   },
   {
     n: "02",
-    title: "OpenShell 网关",
-    tag: "gateway",
-    body: "托管沙箱生命周期、凭据与推理代理，执行策略。",
+    title: "预览变更",
+    tag: "nemoclaw plan",
+    body: "只读观察：不创建容器、不拉镜像、不触发推理；检查 complete、deferred 与 unverified。",
   },
   {
     n: "03",
-    title: "沙箱",
-    tag: "Landlock + seccomp + netns",
-    body: "智能体与集成层在隔离容器内运行，文件系统只读。",
+    title: "应用并收敛",
+    tag: "nemoclaw apply",
+    body: "创建网关、workspace 与沙箱，把推理凭据注册到 OpenShell，并检查就绪。",
   },
   {
     n: "04",
-    title: "推理端点",
-    tag: "routed inference",
-    body: "沙箱代理注入凭据，转发到 NVIDIA、OpenAI、Anthropic 或本地模型。",
+    title: "原生接口验证",
+    tag: "fabric-agent-ctl invoke",
+    body: "通过智能体自己的 UI 或 API 发一次请求，确认这一端点与模型组合真的能回复。",
   },
 ];
 
-const layers = ["网络出站", "文件系统", "进程权限", "推理路由"];
+const layers = ["部署状态", "沙箱策略", "凭据路由", "推理连接"];
 ---
 
 <section id="pipeline" class="scroll-mt-28 lg:scroll-mt-20 border-b border-border bg-muted/40">
@@ -34,10 +34,10 @@ const layers = ["网络出站", "文件系统", "进程权限", "推理路由"];
     <div class="max-w-2xl">
       <p class="nc-eyebrow">部署路径</p>
       <h2 class="mt-3 text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl">
-        从一条命令，到一个受管的智能体
+        从一份 YAML，到一次可验证的回复
       </h2>
       <p class="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
-        请求永远不直接离开沙箱：每一次模型调用都经过网关代理，每一次出站连接都要先过策略。
+        每一步都产出可审阅的结果：文档、计划、应用结果与原生回复。请求永远不直接离开沙箱，每一次模型调用都要过网关。
       </p>
     </div>
 
@@ -64,7 +64,7 @@ const layers = ["网络出站", "文件系统", "进程权限", "推理路由"];
     </div>
 
     <div class="mt-6 flex flex-wrap items-center gap-2">
-      <span class="text-xs text-muted-foreground">每条路径上的四层防线：</span>
+      <span class="text-xs text-muted-foreground">每一步都围绕四样东西：</span>
       {layers.map((layer) => (
         <span class="rounded-full border border-border bg-card px-3 py-1 text-[11.5px] text-foreground">{layer}</span>
       ))}

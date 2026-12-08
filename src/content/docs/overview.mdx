@@ -1,71 +1,51 @@
 ---
 title: 概览
-description: NemoClaw 是什么、为谁而做，以及它在 OpenShell 之上补上了哪些能力。
+description: NemoClaw Agent Configs 是什么、用 YAML 描述部署的工作方式，以及当前发布版本。
 ---
 
-NVIDIA NemoClaw 是一个开源参考栈，用来把常驻 AI 智能体更安全地跑在
-[NVIDIA OpenShell](https://github.com/NVIDIA/OpenShell) 沙箱里。它提供引导式安装、
-托管推理、网络策略、托管集成、OpenShell 支撑的状态持久化，以及通过 `nemoclaw` CLI
-完成的整套生命周期操作。
+NemoClaw Agent Configs 用可复用的 YAML，在 NVIDIA OpenShell 沙箱里部署受支持的 AI 智能体。
+在文档里声明网关、推理连接、沙箱策略与智能体设置，再用 NemoClaw CLI 或 Rust SDK 预览并应用变更。
 
-<Aside type="note" title="当前版本">
-  本站跟随上游 **v0.1.0**（2026-12-04 发布）。NemoClaw 仍处于 Alpha 阶段，
-  接口与行为可能随设计迭代调整；生产使用前请先在隔离环境验证。
-</Aside>
+当前版本是 **v0.1.0**（2026-11-30 发布），配置结构为 `v1alpha1`，仍处于 Alpha。
 
-## 它解决什么问题
+## 核心概念
 
-像 OpenClaw 这样的自主智能体可以发起任意网络请求、读写文件、调用任意推理端点。
-让它们无人值守地运行时，安全、成本与合规风险会同时放大：
-
-- **出站不受控**：智能体可能把数据发往未审计的第三方服务。
-- **凭据暴露**：模型密钥、消息渠道令牌散落在智能体的工作环境里。
-- **行为不可复现**：每次手工搭建的环境不同，出问题难以定位。
-- **生命周期手工化**：升级、重建、备份、回滚都靠人记步骤。
-
-NemoClaw 的做法是把这些约束前移到部署阶段：一个版本化蓝图定义沙箱、策略与推理路由，
-`nemoclaw` CLI 负责把蓝图落到 OpenShell 网关上，运行时由网关注入凭据并执行策略。
-
-## 核心能力
-
-| 能力 | 说明 |
+| 概念 | 含义 |
 | --- | --- |
-| 运行受支持的智能体 | 将 OpenClaw、Hermes 或 LangChain Deep Agents Code 引导进各自的沙箱镜像与配置。 |
-| 路由推理 | 通过 OpenShell 托管的路由接入 NVIDIA 端点、托管兼容提供商或本地模型，智能体侧无感知。 |
-| 声明式网络策略 | 出口规则写在 YAML 预设中；未列出的主机被拦截并交给操作员批准。 |
-| 托管集成 | 消息渠道、MCP 服务器与技能按沙箱注册，凭据留在网关侧。 |
-| 状态持久化 | 主目录由 OpenShell 持久化，重建前自动备份整工作区。 |
-| 生命周期运维 | `onboard`、`list`、`doctor`、`logs`、`update`、`upgrade-sandboxes` 统一收口。 |
+| 期望状态文档 | 一份 YAML，描述你想要的部署：网关、推理提供方、沙箱、智能体 |
+| plan | 只读预览，观察资源与将要发生的变更，不创建容器、不拉镜像、不触发推理 |
+| apply | 计算一份经过检查的计划并执行，创建或更新资源，检查就绪状态 |
+| 部署状态 | 状态目录记录资源归属与设置，支持中断后的恢复 |
+| 原生接口 | 通过智能体自己的界面或 API 发送请求、验证回复 |
 
-## 在技术栈中的位置
+CLI 本身不调用智能体、不管理消息渠道、不做快照；这些属于各智能体或平台。
 
-```text
-NemoClaw   ← 蓝图 + CLI + 集成层：决定沙箱里放什么、怎么接
-OpenShell  ← 沙箱运行时与策略平台：容器、网关、凭据、推理代理
-Agent      ← OpenClaw / Hermes / Deep Agents：真正的编排层
-```
+## 能做什么
 
-OpenShell 对沙箱里跑什么没有意见，它是一个通用的沙箱与策略平台。NemoClaw 是它的
-一套有明确主张的参考集成：负责镜像内容、智能体适配、引导流程与默认策略。
+| 目标 | 做法 |
+| --- | --- |
+| 运行沙箱化智能体 | 在 OpenShell 沙箱中部署 OpenClaw 或 Hermes，通过[原生接口](/agents)连接 |
+| 连接模型 | 用托管端点，或运行受管的 vLLM、Ollama、llama.cpp 服务，见[推理配置](/inference) |
+| 添加技能与工具 | 加载挂载卷上的[技能目录](/agents)，连接 MCP 服务器 |
+| 设置访问 | 声明[网络策略](/network-policy)，让 API 凭据经 OpenShell 转发 |
+| 持久化文件 | 需要跨沙箱替换保留的文件放在[挂载存储](/state) |
+| 部署到集群 | 在现有 Kubernetes 或 OpenShift 上以 Pod 运行沙箱，见[集群部署](/kubernetes) |
+| 自动化 | 用 [Rust SDK](/cli)把 plan/apply 集成进应用 |
 
-如果你只需要一个空沙箱自己搭建，直接用 `openshell sandbox create` 即可；当你需要
-「装好、接好、管住」的完整路径时，用 NemoClaw。
+## 与 NemoClaw v0 的关系
 
-## 适用场景
+v1 是新的设计：不再是一组命令式的生命周期命令，而是"描述期望状态 → 预览 → 应用"。
+它不兼容 v0 的命令、API、配置格式与状态，也不会接管 v0 创建的部署。
+需要并行评估时，按[从 v0 迁移](/migration)用独立的 UUID、状态目录和资源名另起一套部署。
 
-- **全天候个人助手**：带受控网络访问与操作员审批出口的常驻智能体。
-- **沙箱化验证**：在授权更宽之前，先观察智能体在锁定环境里的行为。
-- **团队共享运行时**：用同一份蓝图与策略，让每个人的环境一致可复现。
-- **远程与无头部署**：在 DGX、GPU 服务器或 WSL2 上长期运行，通过 SSH 运维。
+## 版本配套
 
-## 项目状态
+一次发布由 CLI、SDK crate、bundle（providers、OpenTofu、固定镜像与 chart）和配置结构组成，必须成套使用。
+v0.1.0 固定 OpenShell 0.1.10，bundle 内的 `version-pins.json` 记录每个组件的版本与摘要。
+详见[兼容性与限制](/limits)。
 
-NemoClaw 是 Alpha 软件，维护者按尽力而为的方式处理 issue、讨论与 PR，不承诺响应时限。
-安全漏洞请走私有披露渠道，不要开公开 issue，详见[安全与最佳实践](/security)。
+## 接下来
 
-## 下一步
-
-- [快速开始](/quickstart)：装好并跑起第一个沙箱智能体。
-- [支持的智能体](/agents)：在 OpenClaw、Hermes 与 Deep Agents 之间选择。
-- [工作原理](/how-it-works)：蓝图、网关、沙箱与请求路径。
-- [CLI 参考](/cli)：完整的命令与选项索引。
+- [安装 CLI 并检查前提](/install)
+- [部署第一个 OpenClaw 智能体](/quickstart)
+- [编写部署文档并掌握 plan/apply](/agent-configs)

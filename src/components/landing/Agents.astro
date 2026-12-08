@@ -2,21 +2,21 @@
 const agents = [
   {
     name: "OpenClaw",
-    tag: "默认运行时",
-    body: "常驻的个人 AI 助手，具备技能、记忆与消息渠道；NemoClaw 默认按 OpenClaw 完成引导。",
-    points: ["WhatsApp / Telegram / Slack 等渠道", "技能包与工作区持久化", "TUI 与单条消息 CLI"],
+    tag: "nvidia.fabric.openclaw",
+    body: "常驻的个人 AI 助手，在沙箱里运行自己的网关与技能；通过 Control UI 或 TUI 访问。",
+    points: ["dashboard 界面，token 登录", "技能目录挂载到卷", "保留状态跨运行时复用"],
   },
   {
     name: "Hermes",
-    tag: "模型路由",
-    body: "面向多模型池的终端智能体，托管推理侧提供主机级模型路由与本地推理服务器选择。",
-    points: ["模型池与路由策略", "托管 MCP 服务器", "轻终端皮肤 nemoclaw-light"],
+    tag: "nvidia.fabric.hermes",
+    body: "终端智能体，提供 OpenAI 兼容 API、dashboard 与终端 UI，默认可不询问即执行命令。",
+    points: ["api 与 dashboard 接口", "Hermes Relay 跟踪产物", "依赖沙箱策略做隔离"],
   },
   {
-    name: "LangChain Deep Agents",
-    tag: "编码智能体",
-    body: "LangChain 的 Deep Agents Code，可把计划、子智能体委派与可观测性一并纳入沙箱。",
-    points: ["dcode 终端运行时", "线程级自动批准策略", "托管链路追踪导出"],
+    name: "其他 Fabric 适配器",
+    tag: "harness.kind",
+    body: "任何提供描述符并打包进镜像的适配器都可声明；字段以镜像里的描述符为准，而不是解析器。",
+    points: ["派生镜像自带适配器", "工具与技能逐沙箱声明", "接口在 harness.settings 里开关"],
   },
 ];
 ---
@@ -26,10 +26,10 @@ const agents = [
     <div class="max-w-2xl">
       <p class="nc-eyebrow">支持的智能体</p>
       <h2 class="mt-3 text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl">
-        保留你的智能体，只加固它的运行环境
+        智能体留在自己的沙箱里，配置写在 YAML 里
       </h2>
       <p class="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
-        NemoClaw 不替换编排层。引导时选择运行时，沙箱镜像、集成层与推理接入由蓝图自动准备。
+        一个沙箱对应一个 harness 与一个智能体。NemoClaw 管部署、策略与凭据，原生行为仍由适配器自己负责。
       </p>
     </div>
 
@@ -61,7 +61,7 @@ const agents = [
     </div>
 
     <a href="/agents" class="mt-8 inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--nc-green-ink)] no-underline hover:underline">
-      比较运行时与选择建议
+      比较 harness 与接口
       <svg viewBox="0 0 16 16" fill="none" class="h-3.5 w-3.5" aria-hidden="true">
         <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
       </svg>

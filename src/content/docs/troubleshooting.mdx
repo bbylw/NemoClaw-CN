@@ -1,78 +1,59 @@
 ---
-title: 常见问题
-description: 安装、网络、推理与沙箱问题的排查顺序。
+title: 故障排查
+description: 操作失败时保留什么、怎么采集只读诊断，以及常见症状对应的处理。
 ---
 
-先定位是哪一层出问题，再动手改：NemoClaw 层用 `nemoclaw <name> status`，
-主机与网关用 `nemoclaw doctor`，底层沙箱用 `openshell sandbox list`。
+一次操作失败时，保留原始 YAML、匹配的 bundle 与整个状态目录。
+排除原因后用 `nemoclaw plan FILE` 或 `nemoclaw apply FILE` 重试同一阶段；不要重新生成文档换掉部署身份，也不要删除绑定或换新状态目录来绕过归属检查。
 
-## 安装
+## 采集失败现场
 
-| 现象 | 处理 |
-| --- | --- |
-| `permission denied` 访问 Docker | 把用户加入 `docker` 组后重新登录，或用 `newgrp docker`；共享主机请走组织批准的路径。 |
-| 找不到 `strings` | 安装 `binutils`：`sudo apt-get install -y binutils`，然后重跑安装器。 |
-| 找不到 `zstd` | Debian / Ubuntu 上安装器会尝试安装；其他发行版请先手动安装。 |
-| 内存不足 / OOM | 至少 8 GB 内存；不足时配置 8 GB 交换空间，但性能会下降。 |
-| cgroup v2 报错 | Ubuntu 24.04、DGX Spark 或 WSL2 上，在 `/etc/docker/daemon.json` 配置 `"default-cgroupns-mode": "host"`，运行 `nemoclaw setup-spark` 后重试。 |
-| Windows 安装失败 | 先完成 WSL2 与 Docker Desktop 的准备工作，再运行安装器。 |
+记录命令、退出码、stderr、bundle 或源码版本、状态路径，以及停在哪一步。
+CLI 把结果写到 stdout、失败写到 stderr，没有单独的持久日志。不要在结果不明的变更后为了收集输出而重复 apply。
 
-## 网络
-
-| 现象 | 处理 |
-| --- | --- |
-| 智能体访问外部主机被拒 | 这是预期行为。`openshell term` 里批准，或把端点加入策略预设。 |
-| 批准的端点重启后失效 | 批准只对当前会话生效；要持久化请修改策略文件并重新引导。 |
-| 内部地址被拦 | 用 `--trusted-private-host <host-or-ip>` 精确放行，不要关闭整层策略。 |
-| 端点无法被 L7 检查 | 评估后再配置范围受限的 raw TLS 直通。 |
-
-## 推理
-
-| 现象 | 处理 |
-| --- | --- |
-| 请求超时 | 确认端点可达，检查 `nemoclaw <name> inference get` 的路由，必要时调大超时。 |
-| 401 / 403 | 凭据无效或过期：`nemoclaw credentials reset <provider>` 后重新注册。 |
-| 模型不存在 | 提供商校验会拦住这类配置；换用该提供商支持的模型 ID。 |
-| 首次本地模型很慢 | vLLM / Ollama 首次加载模型需要时间，先等待再判断超时。 |
-| 流式输出异常 | 检查提供商是否支持流式；部分兼容端点需要显式开启。 |
-
-## 沙箱
-
-| 现象 | 处理 |
-| --- | --- |
-| 状态显示已停止 | `nemoclaw <name> start`；仍失败则 `nemoclaw <name> recover`。 |
-| 网关连接异常 | `nemoclaw <name> gateway restart`。 |
-| 沙箱内看不到主机状态 | 预期行为；主机级信息只能在主机上查。 |
-| 技能或配置被改坏 | `nemoclaw <name> rebuild`，重建前会自动备份工作区。 |
-| 升级后行为不一致 | `nemoclaw upgrade-sandboxes --check` 逐条看诊断。 |
-| 磁盘被镜像占满 | `nemoclaw gc --dry-run` 确认后清理孤立镜像。 |
-
-## 收集证据
-
-```bash
-nemoclaw doctor --json > doctor.json
-nemoclaw my-assistant debug --output ./nemoclaw-debug.tar.gz
-nemoclaw my-assistant logs --since 30m > logs.txt
+```sh
+diagnostic_dir=$(mktemp -d)
+nemoclaw plan -o json --state-dir .local/deployment deployment.yaml \
+  > "$diagnostic_dir/plan.json" 2> "$diagnostic_dir/plan.stderr"
+diagnostic_status=$?
+printf 'Exit status: %s\nDiagnostics: %s\n' "$diagnostic_status" "$diagnostic_dir"
 ```
 
-提交 issue 时附上这些输出（先确认其中没有密钥），并说明平台、容器运行时与版本：
+未完成的 destroy 用 `plan --destroy -o json` 配合同一状态目录。
+分享前检查诊断内容：端点、资源标识与智能体输出可能仍是私有的；不要附上环境变量转储、TLS 私钥、接口 token 或整个状态目录。
 
-```bash
-nemoclaw --version
+## 症状对照
+
+| 症状 | 处理 |
+| --- | --- |
+| 未知字段、重复键或被拒绝的组合 | 按报错的文档路径与位置修改，并对照配置参考 |
+| `state is bound to a different deployment UID or gateway` | 恢复原来的 `metadata.uid` 与网关 `management`；要换受管/外部网关就新建部署 |
+| `state is bound to a different gateway endpoint` | 恢复最初 plan 时的端口或端点；要换就新建部署 |
+| 网关端口被占用或网段重叠（首次 plan） | 改 `port` 或 `networkCIDR` 后重新 plan；已经成功 plan 之后则释放端口 |
+| `unfinished apply has different intent` | 先用未完成时的那份 YAML 重试 |
+| `managed gateway container NAME is not running` | 按报错给出的命令启动容器（`docker start` / `podman start`）后重试 |
+| `adapter/<id> compatibility rejected` | Fabric 拒绝了配置里的某个字段，按报错字段修改或换适配器；Fabric 只报第一个问题 |
+| `Fabric runtime operation failed at STAGE (CODE)` | 读取状态目录 `diagnostics` 下该文件（可能含密钥，私下查看） |
+| 计划显示要替换沙箱，原因是 `sandbox exited` | 用 `openshell logs SANDBOX --source sandbox` 查原因；apply 会替换并删除未挂载文件 |
+| `runtime_unavailable` | 运行时已停止：重新 plan/apply 会在同一沙箱里启动新运行时；若计划无变更则按整体替换流程处理 |
+| `state_in_use` | 另一个运行时（或残留进程）仍占用 `/sandbox/artifacts` 下的保留状态，停掉它或替换沙箱后重试 |
+| `runtime_busy` | 智能体正在处理请求，等请求结束后重跑 apply/destroy |
+| Helm 等待超时 | 按集群网关启动失败排查，读取网关日志 |
+| destroy 被拒 | 先用同一状态恢复 destroy；其他操作会拒绝未完成的清理 |
+
+## 分阶段判断
+
+apply 就绪、端点可达、原生回复是三件不同的事：
+
+1. 先看失败阶段：文档校验 → bundle/镜像 → 网关 → 沙箱 → 运行时。
+2. 端点可达不代表模型可用；模型清单能列出也不代表有权调用该模型。
+3. 只有通过原生接口拿到回复，才算验证了这一端点与模型的组合。
+
+## 原生日志
+
+```sh
+nemoclaw osh --state-dir .local/deployment -- sandbox logs SANDBOX --source sandbox
+nemoclaw osh --state-dir .local/deployment -- sandbox logs SANDBOX --source supervisor
 ```
 
-## 卸载与重装
-
-```bash
-nemoclaw uninstall --keep-openshell
-nemoclaw update --fresh --yes
-```
-
-`uninstall` 默认保留沙箱备份与用户数据；`--destroy-user-data` 会删除它们，执行前请确认。
-`update --fresh` 重新拉取维护版本，不重置引导状态。
-
-## 相关内容
-
-- [平台支持](/platforms)
-- [CLI 参考](/cli)
-- [社区与支持](/community)
+完整症状表与恢复流程见官方 [troubleshooting](https://docs.nvidia.com/nemoclaw/v1/troubleshooting)。

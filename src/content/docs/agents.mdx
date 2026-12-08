@@ -1,78 +1,112 @@
 ---
-title: 支持的智能体
-description: OpenClaw、Hermes 与 LangChain Deep Agents Code 的差异、选择建议与引导方式。
+title: 智能体与原生接口
+description: 配置 harness、工具与技能，启用原生界面，并通过 Fabric 发送一次请求。
 ---
 
-NemoClaw 不实现自己的编排层。它把受支持的运行时装进各自的沙箱镜像，并准备好集成层、
-推理路由与策略；智能体本身仍然是原来的那个。
+NemoClaw 负责部署资源、凭据路由、隔离策略与智能体运行时生命周期；
+NVIDIA NeMo Fabric 负责适配器标识、原生配置结构与原生进程行为。
+某个字段能被解析器接受，不等于该适配器原生支持它。
 
-## 运行时对照
+## 配置 harness
 
-| 运行时 | 定位 | 默认 | 入口 |
-| --- | --- | --- | --- |
-| [OpenClaw](https://openclaw.ai) | 常驻个人助手：技能、记忆、消息渠道 | 是 | `openclaw` / `openclaw tui` |
-| [Hermes](https://get-hermes.ai/) | 面向模型池与路由的终端智能体 | 否 | `hermes` |
-| [LangChain Deep Agents Code](https://docs.langchain.com/oss/python/deepagents/code/overview) | 面向仓库与多步任务的编码智能体 | 否 | `dcode` |
+`harness.kind` 必须是确切的 Fabric 适配器标识，并选择包含该适配器的镜像：
 
-### OpenClaw
-
-默认路径。适合需要长期在线、通过 WhatsApp、Telegram、Slack 等渠道对话的个人或小团队助手。
-NemoClaw 会为它准备技能目录、工作区持久化与渠道桥接。
-
-### Hermes
-
-适合需要主机级模型路由与模型池的场景：托管推理侧提供路由策略，本地推理服务器也有对应的
-选择与比较指引。连接轻量终端时，NemoClaw 可能安装托管的 `nemoclaw-light` 皮肤以改善可读性，
-并在不再需要时移除该托管状态，同时保留用户自己选择的皮肤。
-
-### LangChain Deep Agents Code
-
-适合把计划、文件式上下文、记忆与子智能体委派放进沙箱的编码任务。可以按线程配置自动批准，
-也可以选择开启托管链路追踪导出。
-
-## 选择建议
-
-- **只是想先跑起来** → OpenClaw。安装器默认就是它，预设也最完整。
-- **要接多模型或本地模型池** → Hermes。
-- **要在仓库里做多步编码任务** → Deep Agents Code。
-- **需要多个智能体协作** → 在 OpenClaw 沙箱里用声明式清单（`agents.yaml`）预先烘焙二级智能体，
-  或使用 Deep Agents 的子智能体委派。
-
-## 引导时指定运行时
-
-交互式引导会询问运行时。非交互安装用环境变量：
-
-```bash
-curl -fsSL https://www.nvidia.com/nemoclaw.sh | \
-  NEMOCLAW_AGENT=hermes \
-  NEMOCLAW_SANDBOX_NAME=hermes-lab \
-  NEMOCLAW_ACCEPT_THIRD_PARTY_SOFTWARE=1 \
-  bash
+```yaml
+sandboxes:
+  claw:
+    image:
+      ref: nvcr.io/nvidia/nemoclaw/openclaw@sha256:...
+    harness:
+      kind: nvidia.fabric.openclaw
+      settings:
+        interfaces:
+          dashboard:
+            port: 18789
+    agent:
+      name: claw
+      instructions: |
+        你是 NemoClaw 部署助手，先确认再执行。
 ```
 
-已经有 CLI 时，直接走 `onboard`：
+适配器设置放 `harness.settings`，模型设置放各路由的 `overrides.settings`；这些对象按原样保留。
 
-```bash
-nemoclaw onboard --agent deepagents --name dcode-sandbox
+| 配置段 | 位置 | 内容 |
+| --- | --- | --- |
+| `instructions` | `agent` | 系统提示与指令文件 |
+| `tools` | `agent` | Fabric 的 `enabled`、`blocked`、`definitions` |
+| `skills` | `agent` | 技能目录，见下文 |
+| `mcp` | `agent` | MCP 服务器 |
+| `workflow` | `agent` | 绑定的 workflow 目标 |
+| `runtime` | `harness` | `timeout_seconds`、`max_turns` 等 |
+| `environment` | `harness` | harness 与工具的环境变量 |
+| `telemetry` / `relay` | `harness` | 遥测与 Relay 插件 |
+
+多个沙箱可用 `harnessRef` 共享同一份 harness 定义（共享 `runtime` 与 `telemetry`），各自保留指令、工具与技能。
+
+## 工具与技能
+
+- 工具限制分两层：harness 的 `tools` 决定提供给智能体的工具，OpenShell 的 MCP 授权在代理侧限制可调用的方法与工具。
+- 技能通过挂载卷提供，`skills.directories` 的每一项写 `folder:` 或 `skill:`，并用 `duplicates: reject` 让重名技能直接启动失败。
+- 沙箱需要允许 driver 配置才能挂载卷（受管网关在 `spec.gateway.config` 里设 `allow_driver_config: true`）。
+- NemoClaw 不下载、构建或安装插件与技能，只加载你提供的文件。
+
+```yaml
+sandboxes:
+  assistant:
+    driverConfig:
+      docker:
+        mounts:
+          - type: volume
+            source: team-skills
+            target: /sandbox/skills
+            read_only: true
+    harness:
+      kind: nvidia.fabric.openclaw
+    agent:
+      name: assistant
+      skills:
+        directories:
+          - folder: /sandbox/skills
+        duplicates: reject
 ```
 
-`--agent` 的取值与引导向导里列出的运行时一致；`--non-interactive` 配合 `--profile` 可以完全无人值守。
+## 原生接口
 
-## 多智能体清单
+Fabric 适配器会在沙箱内启动原生界面（OpenClaw 的 Control UI、Hermes 的 API 服务与 dashboard），端口由你声明：
 
-OpenClaw 沙箱支持从签入仓库的 `agents.yaml` 烘焙二级智能体，包括每个智能体各自的模型与
-OpenClaw 原生的子智能体委派：
+| harness | 接口 | 说明 |
+| --- | --- | --- |
+| OpenClaw | `dashboard` | 浏览器对话，带 token 登录 |
+| Hermes | `api` | OpenAI 兼容 API，Bearer token |
+| Hermes | `dashboard` | 浏览器对话，无需 token |
+| Hermes | `terminal` | 终端 UI（Fabric 中为实验性） |
 
-```bash
-nemoclaw onboard --agents ./agents.yaml --name team-hub
+`interfaces` 存在即启用，除非写 `enabled: false`。OpenClaw 会占用 `port` 到 `port + 110`。接口配置属于 `harness.settings`，改动会替换沙箱。
+
+apply 成功后会列出每个接口的转发命令，但从不打印 token：
+
+```sh
+nemoclaw osh -- forward service claw --target-port 18789 --local 127.0.0.1:18789
+nemoclaw osh -- sandbox exec -n claw --no-tty -- \
+  cat /sandbox/artifacts/.fabric/openclaw/runtimes/RUNTIME_ID/interfaces/dashboard.token
 ```
 
-<Aside type="note" title="切换运行时">
-  运行时在引导时确定，并写入沙箱记录。要改用另一个运行时，请新建沙箱，而不是在原有沙箱内切换。
-</Aside>
+然后用 `http://127.0.0.1:18789/#token=TOKEN` 登录。
 
-## 相关内容
+## 发送一次请求
 
-- [快速开始](/quickstart)
-- [推理与模型](/inference)
-- [沙箱运维](/sandboxes)
+```sh
+(umask 077; set -C; printf '%s\n' '"Reply with exactly READY."' |
+  nemoclaw osh -- sandbox exec -n assistant --no-tty -- \
+    fabric-agent-ctl invoke --agent NAME --runtime-id ID --input - > reply.json)
+jq -e '.status == "succeeded" and .result.status == "succeeded"' reply.json
+```
+
+外层 `status` 只表示命令完成，失败的运行会在 `result.status` 报 `failed` 并在 `result.error` 给出 Fabric 的错误。
+
+## 常见认证问题
+
+推理请求返回 401/403 时，核对 YAML 的 `endpoint`、确切模型 ID 与 `credential.env`。
+NVIDIA Endpoints 使用 `https://integrate.api.nvidia.com/v1` 与 API Catalog 的 key；在 `inference.nvidia.com` 的 SSO 会话不等于这个 key。
+
+完整字段与适配器行为见官方 [agents](https://docs.nvidia.com/nemoclaw/v1/agents) 与 [interfaces](https://docs.nvidia.com/nemoclaw/v1/interfaces)。

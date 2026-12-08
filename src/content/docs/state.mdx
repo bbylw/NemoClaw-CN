@@ -1,0 +1,70 @@
+---
+title: 状态与文件保留
+description: 状态目录里有什么、沙箱内文件在哪，以及如何用挂载卷让文件活过沙箱替换。
+---
+
+一次部署由三样东西组成：期望状态 YAML、匹配的 bundle、整个状态目录。
+它们必须成套保留，否则无法安全恢复。默认状态目录是工作目录下的 `.nemoclaw`，用 `--state-dir` 指定其他位置；不同部署使用不同目录与不同 UUID。
+
+## 状态目录
+
+| 路径 | 用途 |
+| --- | --- |
+| `intent.json` | 期望文档、归属代次、摘要与操作进度 |
+| `intent.json.backup` | 上一次变更前的内容，NemoClaw 不会读取 |
+| `deployment.lock` | 阻止同一目录上的并发操作 |
+| `terraform.tfstate` | OpenTofu 资源状态与持久绑定 |
+| `main.tf.json`、`providers.tfrc` | SDK 生成的图与 provider 配置 |
+| `helm-recovery.json` | destroy 期间 Helm release 的私有检查点 |
+| `kubernetes/` | 受管集群网关的归属凭据、签发者密钥与客户端凭据 |
+
+这是实现细节，不要手工编辑。删除状态并不意味着运行时资源已经不存在；状态目录带格式版本，SDK 会拒绝其他版本而不做迁移。
+
+## 沙箱内的文件
+
+| 数据 | 位置与生命周期 |
+| --- | --- |
+| 工作文件 | `/sandbox/workspace` |
+| 产物 | `/sandbox/artifacts`，Hermes Relay 的 trace 在 `relay/` 下；不挂卷则随沙箱删除 |
+| 保留下来的智能体状态 | `/sandbox/artifacts/.fabric/state/<adapter id>/<agent name>` |
+| OpenClaw 原生主目录 | 上述状态目录下，含对话、索引、已安装技能与 dashboard token |
+| Hermes 原生主目录 | 同上，含生成配置、会话数据库、记忆、技能与接口 token |
+| Deep Agents 对话检查点 | `/sandbox/artifacts/.fabric/deepagents/runtimes/<key>.sqlite` |
+
+保留文件本身不等于恢复对话：Claude、Codex、Deep Agents 等适配器在运行时启动时新建客户端或线程，NemoClaw 没有重新挂接已保存原生对话的流程。
+这些目录可能包含凭据、提示与对话数据，按敏感数据处理。
+
+## 用挂载卷保留文件
+
+存储由平台运维方预先提供，备份、恢复与迁移也由平台负责；NemoClaw 没有原生数据的备份或传输命令。
+每个智能体使用独立的卷，避免无关智能体共享凭据与对话。
+
+```yaml
+gateway:
+  management: managed
+  config:
+    openshell.drivers.docker:
+      allow_driver_config: true
+sandboxes:
+  assistant:
+    driverConfig:
+      docker:
+        mounts:
+          - type: volume
+            source: assistant-workspace
+            target: /sandbox/workspace
+          - type: volume
+            source: assistant-artifacts
+            target: /sandbox/artifacts
+```
+
+把 `/sandbox/artifacts` 放到卷上，`runtime.keep_state` 保留的状态就能活过沙箱替换；同一时间只能有一个运行时使用该目录。要丢弃状态，删除目录或卷。
+
+## 替换与清理
+
+- 修改沙箱 CPU、内存、文件系统策略、Landlock、进程设置、harness 设置或模型配置，都会替换沙箱，可写层文件与对话历史丢失。
+- 网络规则、中间件绑定与 grants 就地生效，不会替换沙箱。
+- `destroy` 删除沙箱的可写层与内存中的对话；调用方提供的挂载卷仍归平台管理。
+- 网关停止若没有优雅关闭（如 SIGKILL），沙箱可能进入 `StartFailed`，下一次 apply 会替换它并删除未挂载的文件；`docker restart` 这类优雅重启可以保留沙箱。
+
+销毁前请按[兼容性与限制](/limits)确认哪些原生数据无法转移，并保留旧部署直到连续性验证完成。

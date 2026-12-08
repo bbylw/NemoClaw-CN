@@ -1,0 +1,73 @@
+---
+title: 兼容性与限制
+description: 一次发布保证什么、不保证什么，以及当前尚未支持或尚未验证的能力。
+---
+
+## 一次发布成套使用
+
+一次发布 = CLI + SDK crate + bundle（providers、OpenTofu、固定镜像与 chart）+ 配置结构。
+混用不同发布不受支持。v0.1.0 的 bundle 里有 `version-pins.json`，逐个记录组件版本与摘要。
+
+| 项目 | 保证 |
+| --- | --- |
+| 配置结构 | `v1alpha1`，Alpha 期间可能在不提供迁移的情况下变化 |
+| 部署状态 | 不在发布之间迁移；版本不匹配会拒绝读取，保留原状态 |
+| Rust SDK | 0.x 语义化版本，次版本升级可能破坏 API；crate 尚未发布 |
+| 派生镜像 | 属于其基础镜像的发布，升级时需按新基础镜像重建 |
+| 手写 HCL | 只支持 OpenTofu，不保证跨发布兼容 |
+| `tofu import` | 不支持；NemoClaw 不接管不是自己创建的资源 |
+
+同一发布内，`export` 出来的配置可以重新应用到同一部署。
+
+## 安装与发布
+
+- macOS 安装包要求 Apple 芯片与 macOS 15+，且只有在签名并公证后才随发布提供；否则用 `darwin_arm64` 压缩包。
+- Windows 安装包只在 Windows 可执行文件已签名时提供，否则用压缩包（首次回复路径需 WSL2）。
+- 归档来源、系统签名与公证是三项独立校验，以发布的证明记录为准。
+- 发布不含 `claude` 镜像（捆绑 Anthropic 专有 CLI，NVIDIA 无法再分发），需按官方构建指南本地构建。
+- SDK 与 provider 包尚未发布；目前没有支持策略或企业部署资格认证。
+
+## 平台、模型与放置
+
+- OpenShell 不提供 Windows 或 Intel macOS 的 CLI；Windows 上用 WSL2。
+- 没有通用的 DGX Station 配置流程，多数 Station 配置未测试；DGX Station 上的受管 Ollama 也未测试。
+- Windows 客户端 + Docker Desktop/Podman machine 的部署没有在任何 Windows 主机上跑过，CI 只对假引擎测试。
+- macOS 上 Colima、Rancher Desktop、Podman machine 的受管网关未在真实主机验证。
+- 单主机多 GPU 服务一个模型不支持：`container.gpuDevices` 只接受一项，vLLM 拒绝大于 1 卡的并行布局。
+- 分布式推理（多台 Spark/Station）未支持。
+- Podman 只支持本地 rootless Linux 网关；rootful、远程引擎与 Podman 主机上的模型服务未支持。
+- 受管 Kubernetes 网关只在 kind（Kubernetes 1.37 + Agent Sandbox 1.0.3）上自动测试；OpenShift 只在一个 OpenShift Local 4.22.14 单节点手工跑过。
+- 外部网关没有自动化测试覆盖，测试用假网关是明文 gRPC。
+
+## 推理
+
+- Hermes 不会拒绝低于其 64,000 token 最小值的受管 Ollama 上下文窗口。
+- 原生 NVIDIA NIM 的完整工具清单、默认 8K 上下文、跨主机缓存恢复等仍未取得资格，建议使用有界的 BF16 候选配置。
+- llama.cpp 的 bearer 认证只保护推理与模型清单（`/models`、`/v1/models`），`/health` 仍公开。
+- Model Router 已退役，Switchyard 路由通过 Hermes Relay 配置。
+- 一个沙箱最多 32 个 provider；OpenShell 拒绝更多。
+- 受管 llama.cpp 目前只接受单个 CUDA GPU 上的固定公开 GGUF，通用工具调用与多模态未验证。
+
+## 智能体与集成
+
+- NemoClaw 会把 `mcp` 段传给 Fabric，但不运行 MCP 服务器，也不为它们授予网络或凭据。
+- 不提供第三方技能的自动获取、安装、升级或卸载；插件同理，只加载卷上准备好的文件。
+- 智能体自己安装插件的 Hermes agent 下次启动会失败（`hermes_plugin_agent_installed_unsupported`）。
+- 运行时句柄还不会报告智能体接口信息，接口靠 Fabric 的约定访问。
+- NemoClaw 的调用路径无法发送 `acknowledge_recovery`；出现 `session_recovery_required` 后需用 `fabric-agent-ctl invoke --request`。
+
+## 数据与清理
+
+- 原生对话连续性受各 harness 与 Fabric 限制；保留文件不等于恢复对话。
+- 受管网关被非优雅方式停止（如 SIGKILL）后，沙箱可能进入 `StartFailed`，下一次 apply 会替换它并删除未挂载的文件与对话历史。
+- 通用应用容器的可写卷是一次性的，替换或 destroy 可能丢失。
+- 修改文件系统、Landlock 或进程设置会替换沙箱；网络规则、中间件与 grants 就地生效。
+
+## 安全
+
+- 没有主机层面的安全资格认证。
+- 受管网关不支持沙箱出站的私有 CA；不要设置 `additional_ca_bundle`，否则网关会因文件缺失而无法启动。
+- 受管 Docker/Podman 网关的上游代理凭据与代理 CA 需由网关上的文件提供，NemoClaw 不会挂载。
+- 通用应用容器的 `environment`/`files` 是明文输入，会进入配置、计划与状态。
+
+完整表格（含每条限制的跟踪 issue 与最后验证的提交）见官方 [Current Limits](https://docs.nvidia.com/nemoclaw/v1/limits) 与 [Compatibility](https://docs.nvidia.com/nemoclaw/v1/compatibility)。

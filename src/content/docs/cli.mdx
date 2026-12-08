@@ -1,116 +1,93 @@
 ---
-title: CLI 参考
-description: 主机命令、沙箱内命令与常用环境变量的速查。
+title: CLI 与 SDK
+description: nemoclaw 命令、对部署运行 OpenShell、以及用 Rust SDK 集成。
 ---
 
-`nemoclaw` 是主机侧唯一入口。所有命令都支持 `nemoclaw help` 查看帮助。
+`nemoclaw` 来自经过校验的原生 bundle。在包含部署 YAML 的目录里运行命令，并让每个操作使用同一个状态目录。
 
-## 引导与安装
+## 命令
 
-| 命令 | 说明 |
-| --- | --- |
-| `nemoclaw onboard` | 交互式引导：网关、提供商、沙箱、策略。别名 `setup`、`setup-spark`。 |
-| `nemoclaw onboard --agent <name>` | 指定运行时（OpenClaw / Hermes / Deep Agents）。 |
-| `nemoclaw onboard --agents <agents.yaml>` | 按清单烘焙二级智能体。 |
-| `nemoclaw onboard --profile <id>` | 选择推理服务预设。 |
-| `nemoclaw onboard --from <Dockerfile>` | 使用自定义镜像构建。 |
-| `nemoclaw onboard --tool-disclosure <progressive\|direct>` | 选择工具披露模式。 |
-| `nemoclaw onboard --non-interactive` | 无人值守引导。 |
-| `nemoclaw onboard --resume` / `--fresh` | 恢复或重建引导会话。 |
-| `nemoclaw update [--check] [--fresh]` | 检查或安装维护版本。 |
+| 语法 | 输入 | 结果 |
+| --- | --- | --- |
+| `nemoclaw onboard [FILE]` | 可选的受支持模板 | 交互式生成 YAML，分配新 UUID，只保存文件 |
+| `nemoclaw plan FILE` | YAML 路径或 `-` | 文本预览，不改变运行时资源 |
+| `nemoclaw plan --destroy` | 已保留的状态 | 预览删除与保留 |
+| `nemoclaw apply FILE` | YAML 路径或 `-` | 计算检查计划并执行 |
+| `nemoclaw export` | 已保留的状态 | 回读观测到的配置 |
+| `nemoclaw compile FILE --output DIR` | YAML 路径或 `-` | 一次性导出为 OpenTofu HCL 项目 |
+| `nemoclaw destroy` | 已保留的状态 | 删除受管工作负载 |
+| `nemoclaw openshell -- ARGS`（别名 `osh`） | 状态目录与 TLS 文件 | 对部署的网关与 workspace 运行固定版本的 OpenShell CLI |
 
-## 沙箱生命周期
+常用选项：
 
-| 命令 | 说明 |
-| --- | --- |
-| `nemoclaw list [--json]` | 列出沙箱。 |
-| `nemoclaw use <name>` | 设为默认沙箱。 |
-| `nemoclaw <name> launch` | 在终端启动智能体。 |
-| `nemoclaw <name> connect [--probe-only]` | 打开沙箱 shell；`--probe-only` 只做就绪探测。 |
-| `nemoclaw <name> exec [--] <cmd>` | 非交互执行命令，支持 `--workdir`、`--tty`、`--timeout`。 |
-| `nemoclaw <name> agent -m "<text>"` | 发送单条消息并打印回复。 |
-| `nemoclaw <name> status` | 沙箱健康与推理路由。 |
-| `nemoclaw <name> logs [-f] [-n N] [--since 5m]` | 查看或流式查看日志。 |
-| `nemoclaw <name> doctor [--json\|--fix]` | 单项健康检查。 |
-| `nemoclaw <name> recover` | 恢复智能体运行时。 |
-| `nemoclaw <name> gateway restart` | 重启网关连接。 |
-| `nemoclaw <name> start` / `stop` | 启动 / 停止沙箱。 |
-| `nemoclaw <name> rebuild` | 事务性重建。 |
-| `nemoclaw <name> destroy` | 删除沙箱。 |
-| `nemoclaw <name> config get [--key <dotpath>]` | 读取脱敏配置。 |
+```sh
+-o json                 # 机器可读输出，脚本里使用
+--state-dir DIR         # 状态目录，默认 ./.nemoclaw
+--bundle DIR            # 指定 bundle
+--non-interactive       # 缺少凭据时直接失败并列出变量名
+--progress off          # 关闭进度输出
+```
 
-## 网络策略
+`plan`、`apply`、`destroy` 的退出码：0 表示成功，非 0 时停止后续步骤。
 
-| 命令 | 说明 |
-| --- | --- |
-| `nemoclaw <name> policy list` | 列出已应用预设。 |
-| `nemoclaw <name> policy get [--raw]` | 导出当前策略。 |
-| `nemoclaw <name> policy add <preset\|--from-file\|--from-dir>` | 增加出口放行。 |
-| `nemoclaw <name> policy remove <preset>` | 移除预设。 |
-| `nemoclaw <name> policy exclude <key>` | 排除单个条目。 |
-| `nemoclaw <name> policy restore <key>` | 恢复被排除的条目。 |
-| `nemoclaw <name> policy explain [--write\|--json]` | 生成脱敏策略摘要。 |
-| `nemoclaw <name> hosts-add` / `hosts-remove` | 维护 hostAliases。 |
+## 对部署运行 OpenShell
 
-## 渠道、MCP 与技能
+```sh
+nemoclaw osh --state-dir .nemoclaw sandbox list
+nemoclaw osh --state-dir .nemoclaw -- sandbox exec -n assistant --tty -- sh
+```
 
-| 命令 | 说明 |
-| --- | --- |
-| `nemoclaw <name> channels add <channel>` | 添加消息渠道。 |
-| `nemoclaw <name> channels remove <channel>` | 移除渠道。 |
-| `nemoclaw <name> channels start` / `stop` / `status` | 管理渠道状态。 |
-| `nemoclaw <name> mcp list` / `add` / `update` / `remove` | 管理 MCP 服务器。 |
-| `nemoclaw <name> mcp status [--probe] [--tools]` | 检查 MCP 连接与工具。 |
-| `nemoclaw <name> skill remove <skill>` | 删除工作区技能副本。 |
-| `nemoclaw <name> agents list` | 列出沙箱内智能体。 |
-| `nemoclaw <name> sessions list` / `reset` / `delete` / `export` | 管理会话。 |
+- 第一个 OpenShell 参数（或可选的 `--`）之后的内容原样交给 OpenShell，进程被替换，输入输出与退出码都属于 OpenShell。
+- 支持无认证（受管 Docker/Podman 网关）、mTLS（`spec.gateway.tls` 引用的文件需可用）与 OIDC。
+- OpenShell 的部署配置保存在 `<state-dir>/openshell/`，与你自己的 OpenShell profile 分开。
 
-## 推理与凭据
+OIDC 网关需要先注册一次（同时完成登录）：
 
-| 命令 | 说明 |
-| --- | --- |
-| `nemoclaw inference get [--json]` | 查看主机推理路由。 |
-| `nemoclaw inference set` | 修改主机推理路由。 |
-| `nemoclaw <name> inference get` | 查看单个沙箱的推理配置。 |
-| `nemoclaw credentials add <provider>` | 注册提供商凭据。 |
-| `nemoclaw credentials reset <provider>` | 重置凭据。 |
+```sh
+nemoclaw osh --state-dir .nemoclaw -- gateway add https://gateway.example.com --name=nc-3f9a1c2b7d4e8a60 \
+  --oidc-issuer=https://idp.example.com/realms/openshell --oidc-client-id=openshell-cli \
+  --oidc-audience=openshell '--oidc-scopes=openid offline_access'
+```
 
-## 维护
+之后的登录用 `nemoclaw osh -- gateway login`。没有浏览器时设置 `OPENSHELL_NO_BROWSER=1` 用设备码；自动化场景可用 `OPENSHELL_OIDC_CLIENT_SECRET`（不要写进 YAML）。
 
-| 命令 | 说明 |
-| --- | --- |
-| `nemoclaw doctor [--json\|--text]` | 主机与网关体检。 |
-| `nemoclaw debug [--quick] [--sandbox NAME]` | 收集诊断包。 |
-| `nemoclaw upgrade-sandboxes [--check\|--auto]` | 对齐沙箱与 CLI 版本。 |
-| `nemoclaw backup-all` | 备份全部沙箱。 |
-| `nemoclaw gc [--dry-run]` | 清理孤立镜像。 |
-| `nemoclaw uninstall [--keep-openshell]` | 卸载。 |
-| `nemoclaw tunnel start` | 启动外部访问隧道。 |
-| `openshell term` | 打开审批与监控 TUI。 |
+## 凭据解析
 
-## 沙箱内斜杠命令
+`apply` 需要文档里的每个凭据引用；`plan` 只需要网关、集群与镜像元数据的引用，推理/搜索/API 凭据缺失时记为 `deferred`。
+解析顺序：同名非空环境变量 → 交互式隐藏提示（`--non-interactive` 时改为失败）。
+凭据值只在该次操作的内存中保留，不写入状态、输出或诊断。
 
-OpenClaw 的聊天界面支持：
+## 导出为 HCL
 
-| 命令 | 说明 |
-| --- | --- |
-| `/nemoclaw` | 显示帮助与主机命令指引。 |
-| `/nemoclaw status` | 查看沙箱与推理状态。 |
-| `/nemoclaw onboard` | 查看引导状态与重配指引。 |
-| `/nemoclaw eject` | 回退到主机安装的说明。 |
+```sh
+nemoclaw compile deployment.yaml --output deployment-tofu
+```
 
-## 环境变量
+生成的 OpenTofu 项目包含 `versions.tf`、`variables.tf`、`gateway.tf`、`inference.tf`、`sandboxes.tf`、`outputs.tf` 与 README。
+这是一次性导出：之后的 release 不会更新它，也失去了 CLI 提供的检查、恢复与 `export`。受管的 Kubernetes/OpenShift 网关不支持导出。
 
-| 变量 | 作用 |
-| --- | --- |
-| `NEMOCLAW_AGENT` | 安装时选择运行时。 |
-| `NEMOCLAW_SANDBOX_NAME` | 指定沙箱名。 |
-| `NEMOCLAW_ACCEPT_THIRD_PARTY_SOFTWARE=1` | 接受第三方软件条款（非交互）。 |
-| `NEMOCLAW_YES=1` | 自动确认提示。 |
-| `NEMOCLAW_NON_INTERACTIVE=1` | 非交互模式。 |
-| `NEMOCLAW_GATEWAY_RUNTIME=podman` | 使用 rootless Podman。 |
-| `NEMOCLAW_POLICY_PRESETS` | 配合 `--policy-mode custom` 指定可选预设。 |
-| `NEMOCLAW_TOOL_DISCLOSURE` | 默认工具披露模式。 |
-| `NEMOCLAW_GATEWAY_PORT` | 网关端口。 |
+## Rust SDK
 
-完整选项以 `nemoclaw <command> --help` 与上游参考为准。
+`nemoclaw-sdk` 提供与 CLI 相同的操作，需要 bundle、状态目录与取消令牌，内部以子进程运行 OpenTofu 与 provider；crate 目前不发布到 registry。
+
+```toml
+[dependencies]
+nemoclaw-sdk = { path = "/path/to/NemoClaw/crates/nemoclaw-sdk" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+serde_json = "1"
+```
+
+```rust
+use nemoclaw_sdk::{CancellationToken, Deployment, config::Document};
+use std::path::Path;
+
+let document = Document::parse(std::fs::File::open("deployment.yaml")?)?;
+let deployment = Deployment::new(Path::new(".local/deployment"), Path::new("dist/linux_arm64"));
+let cancel = CancellationToken::new();
+let preview = deployment.plan(&document, &cancel).await?;
+println!("{}", serde_json::to_string_pretty(&preview)?);
+```
+
+结果里的 `deferred` 表示计划还不完整，`unverified` 只是提示。SDK 的 `plan`/`apply`/`destroy`/`export` 与 CLI 共用状态格式，升级时 bundle、状态目录与 SDK 版本必须配套。
+
+字段全集见官方 [CLI](https://docs.nvidia.com/nemoclaw/v1/cli) 与 [SDK](https://docs.nvidia.com/nemoclaw/v1/sdk)。

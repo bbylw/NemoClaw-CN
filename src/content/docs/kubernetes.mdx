@@ -1,0 +1,84 @@
+---
+title: 集群部署
+description: 在现有 Kubernetes 或 OpenShift 集群上，用受管或外部 OpenShell 网关运行沙箱。
+---
+
+集群里跑的是沙箱，网关由 NemoClaw 安装并管理，或复用网关运维方提供的外部网关。
+`spec.gateway.management` 决定用哪一种。
+
+## 受管网关与外部网关
+
+| 方面 | 受管网关 | 外部网关 |
+| --- | --- | --- |
+| 谁运维网关 | NemoClaw 用 bundle 里的 Helm provider 安装固定版本的 OpenShell chart | 网关运维方负责安装、升级与删除 |
+| NemoClaw 需要什么 | kubeconfig 与确切的 context，或运行 NemoClaw 的 Pod 的服务账号 | 网关地址，加上运维方提供的 token 与 TLS 材料，不需要集群权限 |
+| 人怎么访问智能体 | `oidc` 配置下用 OpenShell CLI 和自己的 token；`development` 配置不提供外部访问 | 用运维方提供的 OpenShell CLI profile |
+
+能给出命名空间权限、希望由 NemoClaw 安装网关时选受管；网关必须放在 Gateway API ingress 后面，或不希望 NemoClaw 持有集群凭据时选外部。
+
+## 前提
+
+集群运维方需在第一次 apply 前准备好，NemoClaw 不会替你安装：
+
+- [Agent Sandbox 1.0.3](https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.3)，用它的 `sandbox.yaml` 安装，控制器运行在 `agent-sandbox-system`
+- 网关 1 GiB 卷与每个沙箱 2 GiB workspace 所需的 StorageClass（默认类，或 `dataStorageClass` / `workspace_storage_class` 指定的类）
+- 在部署命名空间内真正执行 ingress/egress NetworkPolicy 的网络插件
+- 沙箱可达的推理端点：Kubernetes 不支持 `spec.services` 下的受管模型服务
+
+另外：agent 镜像要放在集群能拉取的仓库里，并在 `image.ref` 写 `@sha256:` 摘要；同时下载同一 release 的 `<image>.metadata.json`，在 plan/apply 前把 `image.metadata.env` 命名的变量指向该文件的绝对路径。摘要与 metadata 不匹配会失败。
+
+## 受管网关的最小文档
+
+```yaml
+metadata:
+  uid: 3f9a1c2b-7d4e-8a60-9c1d-2b3a4c5d6e7f
+spec:
+  gateway:
+    management: managed
+    target:
+      kubernetes:
+        context: my-cluster
+        namespace: nemoclaw-team
+        authentication: oidc        # 或 development（仅隔离测试）
+  sandboxes:
+    assistant:
+      image:
+        ref: registry.example.com/openclaw@sha256:...
+        metadata:
+          env: NEMOCLAW_AGENT_IMAGE_METADATA
+      harness:
+        kind: nvidia.fabric.openclaw
+```
+
+`oidc` 配置下，NemoClaw 发送的 token 需要网关的 `admin_role`（默认 `openshell-admin`）：它要读取网关版本与驱动，并创建/删除 workspace。
+
+## 应用与销毁
+
+```sh
+nemoclaw plan  --state-dir .local/k8s deployment.yaml
+nemoclaw apply --state-dir .local/k8s deployment.yaml
+nemoclaw plan --destroy --state-dir .local/k8s
+nemoclaw destroy --state-dir .local/k8s
+```
+
+受管网关默认通过每次命令临时建立的端口转发访问，文档里不需要写网关地址；要自己访问，按输出的转发命令操作。要把网关发布到集群外，在第一次 plan 前加 `expose`。
+
+沙箱数量上限为 256（Docker/Podman 为 32）。
+
+## OpenShift
+
+按同一页配置，再应用 OpenShift 的差异：
+
+- 受管网关必须用 `openshift` target，让 OpenShift 自己分配 UID 与 `fsGroup`（`restricted-v2` 下可运行）
+- 通过 Route 发布网关，或在集群内访问
+- 内部镜像仓库的拉取需要 pull Secret，由 `image_pull_secrets` 引用
+- 挂载卷要求沙箱 UID 为 10001；OpenShift 默认分配命名空间范围的第一个 UID，这一组合尚未被测试覆盖
+
+## 已知限制
+
+- 受管网关只在 kind（Kubernetes 1.37 + Agent Sandbox 1.0.3）上自动测试，其他发行版、版本与网络插件未验证
+- 外部网关没有自动化测试，且测试用假网关是明文 gRPC
+- OpenShift 只在一个 OpenShift Local 4.22.14 单节点（linux/amd64）上手工跑过
+- 集群内模型服务只在单个 kind 集群验证过
+
+完整清单见[兼容性与限制](/limits)，官方细节见 [Kubernetes](https://docs.nvidia.com/nemoclaw/v1/kubernetes) 与 [OpenShift](https://docs.nvidia.com/nemoclaw/v1/openshift)。

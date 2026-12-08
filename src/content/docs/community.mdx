@@ -1,69 +1,52 @@
 ---
-title: 社区与支持
-description: 提问、报缺陷、贡献示例，以及本站的说明与许可。
+title: 社区与配方
+description: 官方文档与社区配方的分工、可参考的用例，以及提交去向。
 ---
 
-NemoClaw 是 Alpha 项目，维护者按尽力而为的方式处理社区反馈，不承诺响应时限。
-选对渠道能让问题更快被看到。
+NemoClaw 官方文档描述项目支持并维护的行为；
+[NVIDIA NemoClaw Community](https://github.com/NVIDIA/nemoclaw-community) 收录社区配方、展示、自定义集成与完整解决方案，包括带部署 YAML、技能与配套服务的用例。
 
-## 渠道
+一个方案能跑通，不等于它已成为受支持的 NemoClaw 产品能力。
 
-| 需求 | 渠道 |
+## 提交到哪里
+
+| 贡献内容 | 去向 |
 | --- | --- |
-| 安装或使用问题 | [GitHub Discussions](https://github.com/NVIDIA/NemoClaw/discussions)、[Discord](https://discord.gg/XFpfPv9Uvx) |
-| 可复现的缺陷 | [GitHub Issues](https://github.com/NVIDIA/NemoClaw/issues) |
-| 功能提案 | 先在 Discussions 讨论，范围清晰后再开 issue |
-| 示例与模板 | [nemoclaw-community](https://github.com/NVIDIA/nemoclaw-community) |
-| 贡献代码 | [CONTRIBUTING.md](https://github.com/NVIDIA/NemoClaw/blob/main/CONTRIBUTING.md) |
-| 安全漏洞 | 私有披露渠道，见[安全与最佳实践](/security) |
+| 已实现且被维护的行为的文档 | NemoClaw 仓库 |
+| 已接受 issue 或设计决策的实现 | NemoClaw 仓库 |
+| 结合第三方技能、工具或服务的部署配方 | NemoClaw Community |
+| 增加第三方工具栈的派生镜像 | NemoClaw Community |
+| 面向具体场景的端到端方案或展示 | NemoClaw Community |
+| 新的受支持产品能力提案 | 先在 NemoClaw Discussions 讨论 |
 
-## 提交问题的建议
+## 可直接参考的配方
 
-- 说明平台、容器运行时、CLI 版本（`nemoclaw --version`）与智能体类型；
-- 附上 `nemoclaw doctor`、`status`、相关时间段的 `logs`；
-- 先去掉输出中的密钥、令牌、内网地址；
-- 明确期望行为与实际行为，给出最短复现步骤。
+- [NV Tech Assistant](https://github.com/NVIDIA/nemoclaw-community/tree/main/examples/recipes/nvidia/nv-tech-assistant-agent-configs)：用技能从允许的来源回答 NVIDIA 技术问题
+- [Deep Research Worker](https://github.com/NVIDIA/nemoclaw-community/tree/main/examples/recipes/community/deep-research-worker/agent-configs)：通过技能把研究任务委派给独立的 DeepAgents worker
 
-## 参与贡献
+每个配方都会说明所需的 NemoClaw 版本（Agent Configs 从 `v0.1.0` 开始，v0 是 `v0.0.x`）、凭据与限制。
 
-上游仓库有两条路径：一条面向终端用户（安装器），一条面向贡献者（源码 checkout）。
+## 参与 NemoClaw 仓库
 
-```bash
-./scripts/dev-setup.sh
-```
+只有同时满足以下条件，才把产品或文档改动提交到主仓库：
 
-默认与 `--repair` 模式只改动仓库内依赖、构建与钩子。需要宿主可见的开发 CLI 时用
-`--expose-cli`；需要验证沙箱改动的贡献者再用 `--with-runtime`。
+- 实现的是受支持的行为或已被接受的产品决策
+- 相关功能有明确的维护者与长期负责人
+- 兼容性、升级、安全与生命周期预期已定义
+- 有测试在合适的边界上验证行为
+- 文档描述的是已维护的实现，而不是作为第一个定义
 
-如果使用 Cursor、Claude Code、Codex 或 Copilot，也可以让编码智能体阅读仓库的
-贡献者上手技能来完成环境准备。
+如果改动会让用户以为 NemoClaw 支持了新的集成、工作流或第三方栈，先与维护者就产品决策达成一致，再提 PR。
+贡献流程见 [CONTRIBUTING.md](https://github.com/NVIDIA/NemoClaw/blob/v1/CONTRIBUTING.md)。
 
-## 当前优先级
+## 参与 NemoClaw Community
 
-上游公开的优先级（非交付承诺）：
+当方案把 NemoClaw 与核心项目不维护的组件或工作流组合在一起时，提交到社区仓库，例如：
 
-- 改善各平台安装与引导的可靠性；
-- 加强沙箱加固、凭据处理与网络策略默认值；
-- 验证本地与路由推理在受支持路径上的行为；
-- 保持文档、排障指引与智能体技能和受支持流程一致。
+- 特定用例的部署 YAML，以及它需要的技能与配套服务
+- 带第三方工具栈的派生镜像
+- 面向具体应用的智能体与自动化工作流
+- 特定环境的部署配方与展示
 
-## 关于本站
-
-本站是 NVIDIA NemoClaw 的**非官方文档**，跟随上游 v0.1.0 的公开资料整理，
-由社区维护。术语尽量保留英文原词，便于对照上游文档与 CLI 输出。
-
-- 站点源码：[bbylw/NemoClaw-CN](https://github.com/bbylw/NemoClaw-CN)
-- 上游仓库：[NVIDIA/NemoClaw](https://github.com/NVIDIA/NemoClaw)
-- 官方文档：[docs.nvidia.com/nemoclaw](https://docs.nvidia.com/nemoclaw/latest/)
-
-发现翻译错误或内容过时，欢迎在站点仓库提 issue 或 PR。
-
-## 许可
-
-NemoClaw 采用 [Apache License 2.0](https://github.com/NVIDIA/NemoClaw/blob/main/LICENSE)。
-本站内容同样以 Apache 2.0 发布；引用的上游文本与图片版权归 NVIDIA 所有。
-
-<Aside type="note" title="免责声明">
-  软件会检索并交互外部材料，这些材料不随软件分发，受其各自条款约束。
-  你需要自行确认其许可、安全性与适用性。软件按「现状」提供，不附带任何担保。
-</Aside>
+可以[浏览示例](https://nvidia.github.io/nemoclaw-community/)或[贡献示例](https://github.com/NVIDIA/nemoclaw-community/blob/main/CONTRIBUTING.md#add-a-new-example)。
+社区归属不代表方案不安全或质量低，它只是让归属与支持预期保持准确。

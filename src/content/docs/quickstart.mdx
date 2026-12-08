@@ -1,139 +1,110 @@
 ---
-title: 快速开始
-description: 从一台干净的机器到第一个沙箱智能体，大约十分钟。
+title: 首次部署
+description: 用本地 Docker 与 NVIDIA Endpoints 部署第一个 OpenClaw 智能体，并验证一次回复。
 ---
 
-这一页走完最短路径：检查前置条件、安装 NemoClaw、完成引导、连接沙箱并与智能体对话。
+本教程创建一个受管 Docker 网关与一个 OpenClaw 沙箱，用 NVIDIA Endpoints 做推理。
+全程只用 `nemoclaw plan` 与 `nemoclaw apply`，最后通过原生接口验证回复。
 
-## 前置条件
+## 准备
 
-### 硬件
+1. 创建并进入工作目录，后续命令都在这里执行。
 
-| 资源 | 最低 | 推荐 |
-| --- | --- | --- |
-| CPU | 4 vCPU | 4+ vCPU |
-| 内存 | 8 GB | 16 GB |
-| 磁盘 | 20 GB 可用 | 40 GB 可用 |
+   ```sh
+   mkdir -p ~/nemoclaw-first && cd ~/nemoclaw-first
+   ```
 
-沙箱镜像压缩后约 2.4 GB。镜像推送期间，容器运行时、k3s 与 OpenShell 网关会与导出管道并行运行，
-管道在内存中缓冲解压后的层。内存小于 8 GB 时可能触发 OOM killer；无法加内存的话，配置至少
-8 GB 交换空间可以绕过，但会变慢。
+2. 启动 Docker Engine（Linux/WSL2）或 Docker Desktop（Apple 芯片），确认客户端与服务端都可用。
 
-### 软件
+   ```sh
+   DOCKER_ENGINE=unix:///var/run/docker.sock      # WSL2 / Linux
+   docker --host "$DOCKER_ENGINE" version
+   ```
 
-| 依赖 | 版本 / 说明 |
-| --- | --- |
-| Node.js | 22.19 或更高 |
-| npm | 10 或更高 |
-| 容器运行时 | Docker Engine、Docker Desktop 或 Colima（默认）；符合条件的原生 Linux / WSL2 可用 rootless Podman |
-| 平台 | Linux、DGX Spark、macOS（Apple Silicon）、Windows WSL2 等，详见[平台支持](/platforms) |
+   Apple 芯片上用 Docker Desktop 时，引擎是 `desktop-linux` context 的 socket。
 
-在原生 Linux 或 WSL2 上，安装器会先检查 Docker，再安装 NemoClaw CLI；缺少 Docker 时会下载官方
-便捷脚本、请求 `sudo` 并在 systemd 可用时启动服务。安装器还可能安装 `zstd` 与 `binutils`
-（`strings` 用于校验 OpenShell 二进制）。
+3. 从 [v0.1.0 发布说明](https://github.com/NVIDIA/NemoClaw/releases/tag/v0.1.0) 的镜像表里复制 `openclaw` 行的完整引用（含 `@sha256:` 摘要），拉取镜像。
 
-<Aside type="caution" title="Docker 组权限">
-  默认 Docker 路径需要访问 Docker。把用户加入 `docker` 组等于授予 root 级影响力，
-  只应在可信的本机开发机上这么做；共享或受管系统请使用组织批准的访问方式。
-</Aside>
+   ```sh
+   OPENCLAW_IMAGE='REPLACE_WITH_RELEASE_IMAGE_AND_DIGEST'
+   docker --host "$DOCKER_ENGINE" pull "$OPENCLAW_IMAGE"
+   ```
 
-## 安装
+4. 准备 [NVIDIA Endpoints API key](https://build.nvidia.com/settings/api-keys)，并确认账号可用的模型 ID。
 
-```bash
-curl -fsSL https://www.nvidia.com/nemoclaw.sh | bash
+5. 下载示例 YAML，并生成一个全新的部署 UUID。
+
+   ```sh
+   curl -fL https://raw.githubusercontent.com/NVIDIA/NemoClaw/v0.1.0/examples/onboarding/openclaw.yaml -o deployment.yaml
+   uuidgen
+   ```
+
+6. 按你的引擎、镜像与模型修改 `deployment.yaml`，保留 `managed` 网关、NVIDIA Endpoints 提供方、`assistant` 沙箱名与 `NVIDIA_API_KEY` 凭据引用。
+
+   | YAML 路径 | 取值 |
+   | --- | --- |
+   | `metadata.uid` | 刚生成的 UUID，部署生命周期内不变 |
+   | `spec.gateway.target.docker` | 改成带 `engine` 的映射，指向拉镜像用的同一个 socket |
+   | `spec.sandboxes.assistant.image.ref` | 发布里的 OpenClaw 摘要引用 |
+   | `spec.sandboxes.assistant.agent.inference.routes[0].overrides.model` | 账号可用的确切模型 ID |
+
+   YAML 里只写凭据的变量名，不写值。`NVIDIA_API_KEY` 通过受保护的环境变量提供，或在交互式 apply 的隐藏提示里输入。
+
+## 预览与应用
+
+`plan` 只观察资源，不拉镜像、不触发推理；`apply` 会计算自己的检查计划，启动运行时并把推理凭据装进 OpenShell。
+
+```sh
+nemoclaw plan -o json --progress off --state-dir .nemoclaw-first deployment.yaml
+echo $?    # 期望 0
 ```
 
-安装器会安装缺失的 Node.js，然后进入引导向导：创建沙箱、配置推理、应用安全策略。
-在受支持的 DGX 或 WSL 主机上，会先出现：
+退出码为 0 不代表计划完整：检查输出里的 `complete` 字段，把 `deferred`（apply 期间才能完成的检查）与 `unverified`（提示，不影响完整性）分开看。有意外变更就停下并修改 YAML，再重新 plan。
 
-```text
-Run express install with these settings? [Y/n]:
+确认无误后应用：
+
+```sh
+nemoclaw apply -o json --progress off --state-dir .nemoclaw-first deployment.yaml > apply.json
+echo $?                                   # 期望 0
+jq -e '.outcome == "succeeded"' apply.json
 ```
 
-回车即使用该平台的推荐预设（默认安装 OpenClaw）。想改选 Hermes 或 LangChain Deep Agents Code、
-自定义沙箱名、推理提供商与模型，输入 `n` 进入交互式选择。
+失败时保留 YAML、bundle 和整个状态目录，按[故障排查](/troubleshooting)恢复。
 
-非交互环境可以用环境变量固定选择：
+## 验证一次回复
 
-```bash
-curl -fsSL https://www.nvidia.com/nemoclaw.sh | \
-  NEMOCLAW_AGENT=openclaw \
-  NEMOCLAW_SANDBOX_NAME=my-assistant \
-  NEMOCLAW_ACCEPT_THIRD_PARTY_SOFTWARE=1 \
-  bash -s -- --local-model-runtime=vllm
+这次请求会产生推理费用，并写入智能体的对话历史。
+
+```sh
+AGENT=$(jq -er '.agents.assistant.agent | strings | select(length > 0)' apply.json) &&
+  RUNTIME_ID=$(jq -er '.agents.assistant.runtimeId | strings | select(length > 0)' apply.json)
+
+(umask 077; set -C
+nemoclaw osh --state-dir .nemoclaw-first -- sandbox exec -n assistant --no-tty -- \
+  fabric-agent-ctl invoke --agent "$AGENT" --runtime-id "$RUNTIME_ID" --input - > reply.json <<'JSON'
+"Reply with a short greeting."
+JSON
+)
+echo $?
+
+jq -e '.status == "succeeded" and .result.status == "succeeded"' reply.json
+jq -er '.result.output.response | strings | select(length > 0)' reply.json
 ```
 
-安装完成后会打印运行环境摘要：
+外层 `status` 只表示命令完成，必须同时检查 `result.status`。`reply.json` 可能含私有数据，注意保管。
 
-```text
-──────────────────────────────────────────────────
-Sandbox  my-assistant (Landlock + seccomp + netns)
-Model    nvidia/nemotron-3-super-120b-a12b
-──────────────────────────────────────────────────
-Run:     nemoclaw my-assistant connect
-Status:  nemoclaw my-assistant status
-Logs:    nemoclaw my-assistant logs --follow
-──────────────────────────────────────────────────
+## 清理
+
+销毁不会二次确认：沙箱的可写层与对话历史会丢失，外部托管的服务、镜像与本地状态目录保留。
+
+```sh
+nemoclaw plan --destroy -o json --state-dir .nemoclaw-first
+nemoclaw destroy --state-dir .nemoclaw-first
 ```
 
-## 连接沙箱
+## 复用已有网关与端点
 
-```bash
-nemoclaw my-assistant connect
-```
+已有 OpenShell 网关与推理端点时，改用 external gateway 的示例与配置，并按网关的认证方式完成一次智能体访问交接。
+细节见官方 [first deployment](https://docs.nvidia.com/nemoclaw/v1/get-started) 与 [interfaces](https://docs.nvidia.com/nemoclaw/v1/interfaces)。
 
-这会打开沙箱内的交互式 shell。OpenClaw 沙箱里可以直接启动 TUI：
-
-```bash
-sandbox@my-assistant:~$ openclaw tui
-```
-
-也可以只发一条消息并打印回复：
-
-```bash
-nemoclaw my-assistant agent --agent main -m "hello" --session-id test
-```
-
-## 验证安装
-
-<Steps>
-  <Step title="查看沙箱状态">
-    ```bash
-    nemoclaw my-assistant status
-    ```
-
-    输出会给出沙箱健康状态、蓝图运行信息与当前推理路由。
-  </Step>
-  <Step title="跑一次健康检查">
-    ```bash
-    nemoclaw my-assistant doctor
-    ```
-
-    它会检查 CLI 构建、Docker、OpenShell、网关容器、端口映射、沙箱状态、推理路由与隧道。
-  </Step>
-  <Step title="确认推理可用">
-    ```bash
-    nemoclaw my-assistant agent -m "用一句话介绍你自己"
-    ```
-
-    收到回复说明网关到推理端点的链路通了。
-  </Step>
-</Steps>
-
-## 批准第一条出口请求
-
-当智能体尝试访问策略里没有列出的主机时，OpenShell 会拦截并在 TUI 中等待审批：
-
-```bash
-openshell term
-```
-
-批准只对当前会话生效，不会写回基线策略文件。要让某个端点长期可用，请把它加入策略预设，
-参见[网络策略](/network-policy)。
-
-## 后续步骤
-
-- [选择智能体运行时](/agents)：OpenClaw、Hermes、Deep Agents 的差异。
-- [配置推理](/inference)：切换提供商、模型与超时。
-- [沙箱运维](/sandboxes)：日志、备份、重建与升级。
-- [常见问题](/troubleshooting)：装不上、连不通、请求被拦。
+下一步：[部署文档与 plan/apply 的完整规则](/agent-configs)。

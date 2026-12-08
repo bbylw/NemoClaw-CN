@@ -1,10 +1,10 @@
 ---
-const install = "curl -fsSL https://www.nvidia.com/nemoclaw.sh | bash";
+const install = "nemoclaw apply --state-dir .nemoclaw deployment.yaml";
 
 const stats = [
-  { value: "3", label: "内置智能体运行时" },
-  { value: "4", label: "层运行时防线" },
-  { value: "6", label: "种平台安装包" },
+  { value: "1", label: "份 YAML 描述整个部署" },
+  { value: "2", label: "条命令完成 plan 与 apply" },
+  { value: "3", label: "种网关目标：Docker / Podman / 集群" },
 ];
 ---
 
@@ -16,20 +16,21 @@ const stats = [
         class="inline-flex items-center gap-2 rounded-full border border-[color:var(--nc-line)] bg-[var(--nc-wash)] px-3 py-1 text-xs font-medium text-[color:var(--nc-green-ink)] no-underline transition-colors hover:border-[color:var(--nc-line-strong)]"
       >
         <span class="nc-dot"></span>
-        v0.1.0 正式发布 · 2026-12-04
+        v0.1.0 首个发布 · 2026-11-30
         <svg viewBox="0 0 16 16" fill="none" class="h-3 w-3" aria-hidden="true">
           <path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </a>
 
       <h1 class="mt-6 text-[2.4rem] leading-[1.2] font-semibold tracking-[-0.03em] text-foreground sm:text-[3.4rem] sm:leading-[1.15]">
-        把常驻 AI 智能体<br />
-        关进<span class="text-[color:var(--nc-green-ink)]">可信沙箱</span>
+        用一份 YAML<br />
+        部署<span class="text-[color:var(--nc-green-ink)]">可信沙箱</span>里的智能体
       </h1>
 
       <p class="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-        NVIDIA NemoClaw 是 OpenShell 之上的开源参考栈：一条命令装好沙箱、托管推理与声明式网络策略，
-        让 OpenClaw、Hermes 和 LangChain Deep Agents 在策略边界内 7×24 运行。
+        NVIDIA NemoClaw 的 Agent Configs 把网关、推理、沙箱策略与智能体写进同一份期望状态文档：
+        <code class="font-mono text-[0.9em]">plan</code> 预览、<code class="font-mono text-[0.9em]">apply</code> 应用，
+        凭据与出站流量都由 OpenShell 网关统一管住。
       </p>
 
       <div class="mt-8 flex flex-wrap items-center gap-3">
@@ -37,7 +38,7 @@ const stats = [
           href="/quickstart"
           class="inline-flex h-11 items-center gap-2 rounded-lg bg-[var(--nc-green)] px-5 text-sm font-semibold text-black no-underline shadow-sm transition hover:brightness-105"
         >
-          五分钟上手
+          十分钟首次部署
           <svg viewBox="0 0 16 16" fill="none" class="h-4 w-4" aria-hidden="true">
             <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
@@ -69,7 +70,7 @@ const stats = [
           <span class="h-2.5 w-2.5 rounded-full bg-[#ff5f57]"></span>
           <span class="h-2.5 w-2.5 rounded-full bg-[#febc2e]"></span>
           <span class="h-2.5 w-2.5 rounded-full bg-[#28c840]"></span>
-          <span class="ms-2 font-mono text-[11px] text-white/45">nemoclaw — install</span>
+          <span class="ms-2 font-mono text-[11px] text-white/45">nemoclaw — deploy</span>
           <button
             type="button"
             data-nc-copy={install}
@@ -77,21 +78,24 @@ const stats = [
           >复制</button>
         </div>
         <div class="overflow-x-auto p-4 font-mono text-[11.5px] leading-6 text-white/75 whitespace-nowrap sm:text-[12.5px]">
-          <div><span class="text-[color:var(--nc-green)]">$</span> curl -fsSL https://www.nvidia.com/nemoclaw.sh | bash</div>
-          <div class="mt-3 text-white/40"># 安装器自动完成：</div>
-          <div><span class="text-[color:var(--nc-green)]">✓</span> 检查容器运行时与 OpenShell</div>
-          <div><span class="text-[color:var(--nc-green)]">✓</span> 创建网关、沙箱与推理路由</div>
-          <div><span class="text-[color:var(--nc-green)]">✓</span> 应用基线网络策略</div>
+          <div><span class="text-[color:var(--nc-green)]">$</span> nemoclaw plan deployment.yaml</div>
+          <div class="text-white/45">+ gateway.docker&nbsp;&nbsp;&nbsp;create</div>
+          <div class="text-white/45">+ sandbox.assistant&nbsp;create</div>
+          <div class="text-white/45">+ inference.nvidia&nbsp;&nbsp;attach</div>
+          <div class="mt-3"><span class="text-[color:var(--nc-green)]">$</span> nemoclaw apply deployment.yaml</div>
+          <div><span class="text-[color:var(--nc-green)]">✓</span> 网关与 workspace 就绪</div>
+          <div><span class="text-[color:var(--nc-green)]">✓</span> 沙箱启动，策略已加载</div>
+          <div><span class="text-[color:var(--nc-green)]">✓</span> 推理凭据注册到 OpenShell</div>
           <div class="mt-3 border-t border-white/10 pt-3">
-            <span class="text-white/40">Sandbox&nbsp;</span> my-assistant <span class="text-white/30">(Landlock + seccomp + netns)</span>
+            <span class="text-white/40">Sandbox&nbsp;</span> assistant <span class="text-white/30">(OpenClaw · Landlock + seccomp)</span>
           </div>
-          <div><span class="text-white/40">Model&nbsp;&nbsp;</span> nvidia/nemotron-3-super-120b-a12b</div>
-          <div><span class="text-white/40">Run&nbsp;&nbsp;&nbsp;&nbsp;</span> nemoclaw my-assistant connect</div>
+          <div><span class="text-white/40">Model&nbsp;&nbsp;&nbsp;</span> nvidia/llama-3.3-nemotron-super-49b-v1</div>
+          <div><span class="text-white/40">Reply&nbsp;&nbsp;&nbsp;</span> fabric-agent-ctl invoke → succeeded</div>
         </div>
       </div>
 
       <p class="mt-3 text-center text-xs text-muted-foreground">
-        需要 Linux / DGX Spark / macOS / WSL2，详见<a href="/platforms" class="ms-1 text-[color:var(--nc-green-ink)] no-underline hover:underline">平台支持</a>
+        需要 Docker 或 Podman，或一个 Kubernetes / OpenShift 集群，详见<a href="/install" class="ms-1 text-[color:var(--nc-green-ink)] no-underline hover:underline">安装与前提</a>
       </p>
     </div>
   </div>

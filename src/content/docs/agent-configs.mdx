@@ -1,0 +1,97 @@
+---
+title: 部署文档与生命周期
+description: YAML 的结构、plan/apply/export/destroy 的语义，以及哪些变更就地生效、哪些会替换沙箱。
+---
+
+一份部署文档描述你想要的部署；`plan` 预览、`apply` 收敛、`export` 回读、`destroy` 清理。
+整个过程由状态目录记录归属，支持中断后的恢复。
+
+## 文档结构
+
+```yaml
+metadata:
+  uid: 3f9a1c2b-7d4e-8a60-9c1d-2b3a4c5d6e7f   # 全新 UUID，生命周期内不变
+spec:
+  gateway:
+    management: managed          # managed 由 NemoClaw 安装，external 复用已有网关
+    target:
+      docker: {}                 # 受管 Docker 引擎；Podman 用 podman.engine
+  inferenceProviders:
+    nvidia:
+      provider: openai             # openai 或 anthropic
+      api: openai-completions
+      endpoint: https://integrate.api.nvidia.com/v1
+      credential:
+        env: NVIDIA_API_KEY      # 只写变量名
+  sandboxes:
+    assistant:
+      image:
+        ref: nvcr.io/nvidia/nemoclaw/openclaw@sha256:...   # 必须是摘要
+      harness:
+        kind: nvidia.fabric.openclaw
+      agent:
+        name: assistant
+        inference:
+          routes:
+            - providerRef: nvidia
+              overrides:
+                model: nvidia/llama-3.3-nemotron-super-49b-v1
+```
+
+- 每个沙箱有且只有一个 harness 和一个 agent。
+- 沙箱数量上限：Docker/Podman 网关 32 个，Kubernetes/OpenShift 网关 256 个。
+- `sandboxes: {}` 表示只安装网关与服务，沙箱由应用通过 OpenShell API 自己创建；缺失 `sandboxes` 键会被拒绝，避免误删。
+
+## 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `nemoclaw onboard [FILE]` | 交互式生成 YAML，分配新 UUID，不 plan、不 apply、不写状态 |
+| `nemoclaw plan FILE` | 只读预览，不创建容器、不拉镜像、不触发推理 |
+| `nemoclaw plan --destroy` | 预览删除与保留的资源 |
+| `nemoclaw apply FILE` | 计算检查计划并执行，检查就绪 |
+| `nemoclaw export` | 回读观测到的配置（不是文件备份） |
+| `nemoclaw compile FILE --output DIR` | 一次性导出为 OpenTofu HCL 项目 |
+| `nemoclaw destroy` | 按保留规则删除受管工作负载，不二次确认 |
+| `nemoclaw osh -- ARGS` | 对部署的网关与 workspace 运行固定版本的 OpenShell CLI |
+
+```sh
+nemoclaw plan  --state-dir .local/deployment deployment.yaml
+nemoclaw apply --state-dir .local/deployment deployment.yaml
+nemoclaw export --state-dir .local/deployment --output exported.yaml
+```
+
+不指定 `--state-dir` 时默认 `.nemoclaw`。脚本里用 `-o json`；`plan`、`apply`、`destroy` 退出码为 0 才继续。
+
+## 凭据解析
+
+`plan` 只需要读取的网关、集群与镜像元数据引用；推理、搜索与 API 集成凭据缺失时记为 `deferred`。
+`apply` 需要全部引用：先取同名非空环境变量，未解析时交互式提示（隐藏输入），`--non-interactive` 直接失败并列出变量名。
+凭据值不会写入文档、输出、诊断或状态。
+
+## 变更路径
+
+| 变更 | 结果 |
+| --- | --- |
+| 网络规则、中间件绑定、grants | 就地更新，关闭按旧规则建立的连接 |
+| 文件系统、Landlock、进程设置 | 替换沙箱，可写层文件与对话历史丢失 |
+| `harness.settings`（含接口）、模型配置 | 替换沙箱 |
+| 沙箱 CPU / 内存上限 | 替换沙箱 |
+| 服务镜像或 `updatePolicy` | 需显式 `Recreate` 才会替换运行中的服务容器 |
+
+需要保留的文件必须放在挂载卷上，见[状态与文件保留](/state)。替换或删除前先备份可写层里需要的文件。
+
+## 中断与恢复
+
+失败时保留原始 YAML、匹配的 bundle 与整个状态目录，修好原因后用同样的输入重试同一阶段，不要换状态目录绕过归属检查。
+
+- 第一次 plan 报端口占用或网段重叠：改 `port` 或 `networkCIDR` 后重新 plan（失败的 plan 不占用资源）。
+- 已经成功 plan 之后端口被占用：释放该端口，而不是改端口。
+- `unfinished apply has different intent`：先用为完成的那份 YAML 重试。
+- destroy 被拒：按[故障排查](/troubleshooting)处理，不要直接删状态。
+
+## 多沙箱与共享设置
+
+`spec.policies`、`spec.grants`、`inferenceRef`、`harnessRef` 用来复用定义：多个沙箱可以共享策略、推理选择或 harness 运行时设置，各自保留 `instructions`、`tools` 与 `skills`。
+
+官方字段全集见 [Configuration](https://docs.nvidia.com/nemoclaw/v1/configuration)，生命周期细节见 [Using Desired State](https://docs.nvidia.com/nemoclaw/v1/usage)。

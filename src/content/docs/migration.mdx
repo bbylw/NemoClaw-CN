@@ -1,0 +1,72 @@
+---
+title: 从 v0 迁移
+description: 在不动现有 v0 部署的前提下，另起一套 Agent Configs 部署做评估。
+---
+
+v1 不会接管、原地升级或迁移 v0 的部署，也不传输原生数据。
+可行做法是**并行**：保留 v0 的工具、配置与状态，用新的 UUID、状态目录与不冲突的资源名另建一套部署，逐项验证后再决定是否退役旧部署。
+
+## 任务对照
+
+不要逐字翻译旧命令，先确认这个任务现在由谁负责：
+
+| 旧任务 | 现在去哪儿 |
+| --- | --- |
+| npm 安装 | 安装 v0.1.0 原生 bundle |
+| 交互式 onboarding 与各智能体别名 | `nemoclaw onboard` 生成部署 YAML |
+| `launch`、`status`、`doctor`、`backup-all`、`rebuild` | 没有等价命令，见 [CLI](/cli) |
+| 命令式修改推理或沙箱 | [期望状态生命周期](/agent-configs) |
+| `config export` | `nemoclaw export` |
+| 心跳配置 | 无等价项：OpenClaw 2026.11.13 已移除 `agents.defaults.heartbeat`，设置后启动失败 |
+| 智能体在沙箱内跑自定义工具 | 打包进派生镜像；脚本与持久数据放挂载卷 |
+| TypeScript 生命周期包 | Rust SDK；没有兼容的 TypeScript 包 |
+| 策略预设、交互式批准网络请求 | 用 `isolated` 预设 + 命名 grants 或显式策略；批准与解释由 OpenShell 策略顾问负责 |
+| Okta/Entra 运行时身份与 OAuth 刷新 | 在 OpenShell 注册 OAuth 刷新 provider，附件不进入导出的 YAML |
+| 快照、恢复、上传下载历史 | 由平台负责挂载卷的备份与迁移；对话连续性受 harness 限制 |
+| 管理消息渠道、MCP、插件 | 消息渠道未纳入；NemoClaw 不运行 MCP 服务器；插件需自行准备文件 |
+| 受管 NIM/llama.cpp 或分布式推理 | 受管 llama.cpp 与 NIM 候选已提供；分布式推理未支持 |
+| `NEMOCLAW_TRUSTED_PRIVATE_HOSTS` | 无等价项：由 OpenShell 网络策略决定可访问的私有目标 |
+
+## 保持部署身份独立
+
+- 用 `uuidgen` 生成新的 `metadata.uid`，并保持整个生命周期不变
+- 使用专用的状态目录
+- 网关端口、网段（`networkCIDR`）、服务名与发布端口都要避开旧部署
+- 使用与 bundle 源码修订匹配的字段参考、schema 与镜像
+
+复制 YAML 不会迁移原生设置或对话；复用名字也不会转移归属。
+
+## 从 v0 导出起步
+
+如果 v0 CLI 包含具备报告能力的导出器：
+
+```sh
+nemoclaw config export SANDBOX --output v0-export.yaml
+```
+
+文件输出要求 Linux，其他主机用 `--output -` 重定向。
+被拒绝的导出不会写出 YAML，而是逐条打印 `<field> (<category>): <reason>`。
+先确认首行是 `# nemoclaw-export-report: 1`，没有这个标记就改用 `nemoclaw onboard` 重新编写。
+
+拿到导出后：
+
+1. 复制成新的 `deployment.yaml`，只改副本
+2. 换新的 `metadata.uid`
+3. 选一个只属于新部署的状态目录
+4. 给网关换一个空闲端口，检查网段是否重叠
+5. 把 `image.ref` 的占位符换成匹配发布的摘要（或自行构建）
+6. 让 `harness.kind` 与所选镜像的适配器 ID 完全一致
+7. 按新镜像调整显式策略里的文件系统、进程与 Landlock 设置
+
+Deep Agents 导出与带受管推理服务的导出尚未测试。
+
+## 评估与退役
+
+1. 用新的 YAML 与状态目录 `plan`，检查变更、`deferred` 与 `unverified`
+2. `apply` 后按需要验证：一次智能体回复、`export`、未变更的重复 apply
+3. 只有回复不足以证明工具、渠道、历史连续性符合要求
+
+`destroy` 会删除沙箱可写层与内存中的对话；挂载卷仍归平台管理，文件保留也不等于原生对话可以续接。
+在所需数据备份、传输与回退路径验证完成前，不要退役旧部署。
+
+官方细节见 [migration](https://docs.nvidia.com/nemoclaw/v1/migration)。

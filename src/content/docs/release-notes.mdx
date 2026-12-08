@@ -1,80 +1,32 @@
 ---
 title: 发布说明
-description: 当前发行版 v0.1.0 的内容、下载包与校验方式。
+description: NemoClaw Agent Configs 的版本历史与 v0.1.0 变更。
 ---
 
-本站跟随上游发行版。当前最新为 **v0.1.0**，2026-12-04 发布。
+## v0.1.0（2026-11-30）
 
-## v0.1.0
+NemoClaw Agent Configs 的第一个发布，引入用 YAML 配置部署沙箱化智能体：
 
-这一版把 CLI、安装包与镜像固定在同一次 CI 校验的提交
-（`7b93b56`）上，发布产物一次性给出可验证的校验和、SBOM 与签名证据。
+- 用 `nemoclaw plan` 预览、`nemoclaw apply` 应用变更，`export` 回读观测到的配置，`destroy` 删除受管工作负载
+- `nemoclaw onboard` 为独立部署交互式生成 YAML（分配新 UUID，不 plan、不 apply）
+- 受管 Docker / Podman 网关，以及受管 Kubernetes / OpenShift 网关
+- 受管推理服务：vLLM、Ollama、Ollama 代理与 llama.cpp 固定 GGUF
+- 沙箱策略：`isolated` 预设 + 命名 grants，或整体显式策略
+- 挂载卷保留智能体文件与状态；OpenClaw 与 Hermes 支持 `runtime.keep_state`
+- Rust SDK 提供与 CLI 相同的期望状态操作
+- `nemoclaw compile` 可将配置一次性导出为 OpenTofu HCL 项目
 
-### 包含内容
+配套版本：OpenShell 0.1.10，配置结构 `v1alpha1`，OpenClaw 镜像 2026.11.13。
+发布资产、镜像摘要与 `version-pins.json` 见 [v0.1.0 release](https://github.com/NVIDIA/NemoClaw/releases/tag/v0.1.0)。
 
-- **主机 CLI**：每个平台的 `nemoclaw` 都自带 OpenTofu 与 providers。
-- **三种运行时**：OpenClaw（默认）、Hermes、LangChain Deep Agents Code。
-- **策略与推理预设**：蓝图内提供共享策略预设与模型专用兼容清单。
-- **发布证据**：`SHA256SUMS`、`sboms.json`、`release-evidence.json`、`version-pins.json`。
-- **镜像元数据**：Kubernetes 沙箱所用的各智能体镜像，按摘要固定并随版本附上元数据。
+## 与 NemoClaw v0 的关系
 
-### 下载
+v0（`v0.0.x`）是命令式生命周期与 npm 安装；v1 是期望状态工作流。
+两者不兼容，也不共享状态：v1 不会接管 v0 的部署，也没有原生数据迁移流程。
+并行评估见[从 v0 迁移](/migration)。
 
-| 文件 | 平台 |
-| --- | --- |
-| `nemoclaw-v0.1.0-linux_amd64.tar.gz` | Linux x86_64 |
-| `nemoclaw-v0.1.0-linux_arm64.tar.gz` | Linux arm64 |
-| `nemoclaw-v0.1.0-darwin_arm64.pkg` | macOS（已签名、已公证） |
-| `nemoclaw-v0.1.0-darwin_arm64.tar.gz` | macOS 压缩包 |
-| `nemoclaw-v0.1.0-windows_amd64.msi` | Windows（已签名，当前用户安装） |
-| `nemoclaw-v0.1.0-windows_amd64.tar.gz` | Windows 压缩包 |
+## 已知问题
 
-下载地址形如：
+安装、模型服务、部署状态与平台覆盖的已知限制见[兼容性与限制](/limits)。
 
-```text
-https://github.com/NVIDIA/NemoClaw/releases/download/v0.1.0/<文件名>
-```
-
-### 校验
-
-```bash
-sha256sum -c SHA256SUMS --ignore-missing
-```
-
-或逐个比对发布页表格中的 SHA-256。`release-evidence.json` 记录了签名决策、
-每个已签名可执行文件的摘要，以及签名与校验检查的输出。
-
-<Aside type="note" title="Alpha 阶段">
-  接口、API 与行为可能随设计迭代变化。升级前先读对应版本的说明，
-  并在隔离环境验证；生产使用请自行评估风险。
-</Aside>
-
-## 升级方式
-
-```bash
-nemoclaw update --check
-nemoclaw update --yes
-nemoclaw upgrade-sandboxes --check
-```
-
-`update` 走受支持的安装器流程；`upgrade-sandboxes` 负责把已有沙箱与 CLI 版本对齐。
-需要修复损坏安装时用 `nemoclaw update --fresh`，它不会重置引导状态。
-
-## 版本与兼容性
-
-蓝图在 `blueprint.yaml` 中声明最低 OpenShell 与智能体版本。CLI 在解析阶段就会拒绝
-不满足约束的组合，而不是等到运行时失败。
-
-## 历史版本
-
-完整发布说明、版本对比与合并记录见：
-
-- [Releases](https://github.com/NVIDIA/NemoClaw/releases)
-- [版本对比](https://github.com/NVIDIA/NemoClaw/compare)
-- [合并的 PR](https://github.com/NVIDIA/NemoClaw/pulls?q=is%3Apr+is%3Amerged)
-- [提交历史](https://github.com/NVIDIA/NemoClaw/commits/main)
-
-## 相关内容
-
-- [快速开始](/quickstart)
-- [平台支持](/platforms)
+版本公告与讨论见 [GitHub Discussions](https://github.com/NVIDIA/NemoClaw/discussions/categories/announcements)。

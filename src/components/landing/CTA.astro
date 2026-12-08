@@ -1,7 +1,7 @@
 ---
 const links = [
-  { label: "快速开始", href: "/quickstart", primary: true },
-  { label: "CLI 参考", href: "/cli", primary: false },
+  { label: "首次部署", href: "/quickstart", primary: true },
+  { label: "部署文档与生命周期", href: "/agent-configs", primary: false },
 ];
 ---
 
@@ -10,10 +10,10 @@ const links = [
     <div class="nc-cta relative overflow-hidden rounded-2xl border border-[color:var(--nc-line)] px-6 py-12 text-center md:px-12 md:py-16">
       <p class="nc-eyebrow relative">Alpha · Apache 2.0</p>
       <h2 class="relative mx-auto mt-4 max-w-2xl text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
-        先把安全边界立起来，再让智能体自己跑
+        先描述你想要的部署，再让智能体在边界内运行
       </h2>
       <p class="relative mx-auto mt-4 max-w-xl text-sm leading-7 text-muted-foreground sm:text-base">
-        安装、引导、批准一次出口请求——整个过程不到十分钟。需要帮助时，社区与 GitHub Discussions 都在。
+        安装 bundle、写好一份 YAML、跑一次 plan 与 apply——十来分钟就能拿到第一条回复。需要帮助时，社区与 GitHub Discussions 都在。
       </p>
       <div class="relative mt-8 flex flex-wrap items-center justify-center gap-3">
         {links.map((link) => (

@@ -1,0 +1,97 @@
+---
+title: 安装与前提
+description: 安装 v0.1.0 原生 bundle、校验下载、确认主机与运行时前提。
+---
+
+安装经过校验的 [v0.1.0 release bundle](https://github.com/NVIDIA/NemoClaw/releases/tag/v0.1.0) 到运行 CLI 的机器上。
+Windows 原生 x64 bundle 不提供"首次回复"路径：按下面的 WSL2 步骤在 Ubuntu 里安装 Linux bundle。OpenShell 0.1.10 没有原生 Windows CLI。
+
+## 选择安装方式
+
+| 平台 | 方式 |
+| --- | --- |
+| Apple 芯片 macOS 15+ | `.pkg` 安装包（需签名与公证，发布不一定包含），装到 `/usr/local/nemoclaw` |
+| x64 Windows | 已签名的 MSI（装到 `%LOCALAPPDATA%\Programs\NemoClaw`）或压缩包 |
+| Linux、WSL2、macOS 压缩包 | 解压后保留多版本并存 |
+
+源码构建见官方 [build](https://docs.nvidia.com/nemoclaw/v1/build)。
+Intel Mac 需要自行构建 `darwin_amd64` bundle。
+
+## 校验下载
+
+安装前同时校验文件校验和与 GitHub 构建证明。每次都用一个空的下载目录，并准备 `gh`：
+
+```sh
+gh --version
+gh auth status
+gh auth login --hostname github.com   # 尚未登录时
+```
+
+macOS 安装包的校验与安装：
+
+```sh
+(
+  set -e
+  TAG=v0.1.0
+  PKG="nemoclaw-$TAG-darwin_arm64.pkg"
+  RELEASE="https://github.com/NVIDIA/NemoClaw/releases/download/$TAG"
+  curl -fLO "$RELEASE/$PKG"
+  curl -fLO "$RELEASE/SHA256SUMS"
+  CHECKSUM=$(awk -v asset="$PKG" '$2 == asset { print; count++ } END { if (count != 1) exit 1 }' SHA256SUMS)
+  printf '%s\n' "$CHECKSUM" | shasum -a 256 --check
+  gh attestation verify SHA256SUMS --repo NVIDIA/NemoClaw
+  gh attestation verify "$PKG" --repo NVIDIA/NemoClaw
+  sudo installer -pkg "$PKG" -target /
+)
+```
+
+校验和输出 `OK`、两个证明都通过后再安装。新开一个终端窗口让 `PATH` 生效，然后确认版本：
+
+```sh
+command -v nemoclaw && nemoclaw --version
+```
+
+期望得到 `/usr/local/nemoclaw/bin/nemoclaw` 与你安装的版本。压缩包安装把 `dist/PLATFORM/bin` 加入 `PATH`。
+
+## 主机角色与前提
+
+CLI 跑在你的客户端；沙箱引擎与模型端点可以在别的机器上。
+
+| 角色 | 必须可用 |
+| --- | --- |
+| 运行 NemoClaw 的客户端 | 匹配的原生 bundle、可写状态目录、被引用的凭据与 TLS 文件、到网关与所选引擎的访问 |
+| 镜像构建主机 | 所选镜像配方要求的工具链与架构 |
+| 沙箱引擎主机 | OpenShell 的 compute daemon 与所选不可变智能体镜像 |
+| 推理主机 | 可达的兼容端点，或所选托管服务需要的工具、镜像、模型存储与容量 |
+
+一台机器可以承担多个角色。在一台 daemon 上构建的镜像不会自动出现在另一台上；`127.0.0.1` 指的是发起连接的那台主机。
+
+其他前提：
+
+- Docker Engine（Linux/WSL2）或 Docker Desktop（Apple 芯片），本地 Docker 网关需要
+- 与 bundle 同版本的 OpenClaw 镜像 `@sha256:` 摘要
+- [NVIDIA Endpoints](https://build.nvidia.com/settings/api-keys) API key，以及账号可用、支持 OpenAI Completions 的模型
+
+## 在 Windows 上准备 WSL2
+
+安装、部署和智能体请求都在 Ubuntu 的同一个 Bash 里完成，CLI、YAML 与状态目录放在 WSL 家目录下。
+
+```powershell
+wsl --list --verbose     # 发行版必须是 version 2
+wsl -d NAME
+```
+
+在 Ubuntu 内安装 Docker Engine 并配置非 root 访问，然后确认：
+
+```sh
+docker --host unix:///var/run/docker.sock version
+```
+
+客户端与服务端都出现后，按压缩包方式安装 Linux bundle。
+
+## 升级与卸载
+
+保持一次部署与其 bundle 匹配：升级 bundle 前先用旧 bundle 处理完现有部署，或按[兼容性](/limits)另建部署。
+卸载时删除安装目录与 `PATH` 中的对应条目；状态目录与凭据需要单独决定保留或删除。
+
+官方细节见 [Installing the CLI](https://docs.nvidia.com/nemoclaw/v1/install) 与 [Checking Prerequisites](https://docs.nvidia.com/nemoclaw/v1/prerequisites)。
