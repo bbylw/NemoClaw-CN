@@ -59,14 +59,13 @@ const showSections = sections.length >= 2;
 const homeHref = withBase("/", import.meta.env.BASE_URL);
 // The landing page has no sidebar, so the header carries its own nav.
 const isLanding = currentSlug === "/";
+// Anchors into the landing page itself, plus one way into the docs.
 const landingNav = [
-  { label: "概览", href: "/overview" },
-  { label: "快速开始", href: "/quickstart" },
-  { label: "智能体", href: "/agents" },
-  { label: "推理", href: "/inference" },
-  { label: "网络策略", href: "/network-policy" },
-  { label: "CLI", href: "/cli" },
-  { label: "发布说明", href: "/release-notes" },
+  { label: "智能体", href: "#agents" },
+  { label: "核心能力", href: "#features" },
+  { label: "运行方式", href: "#pipeline" },
+  { label: "开始使用", href: "#start" },
+  { label: "文档", href: "/overview", docs: true },
 ];
 const resolveSectionHref = (href: string): string =>
   withBase(href, import.meta.env.BASE_URL);
@@ -84,15 +83,14 @@ const resolveSectionHref = (href: string): string =>
       </slot>
 
       {isLanding && (
-        <nav aria-label="页面导航" class="hidden lg:flex items-center gap-0.5 ms-2 ps-2 border-s border-border">
+        <nav aria-label="页面导航" class="hidden lg:flex items-center gap-0.5 ms-2">
           {landingNav.map((item) => (
             <a
               href={item.href}
-              aria-current={currentSlug === item.href ? "page" : undefined}
               class:list={[
                 "px-2.5 py-1.5 rounded-md text-[0.8125rem] leading-4 font-medium no-underline transition-colors whitespace-nowrap",
-                currentSlug === item.href
-                  ? "text-foreground bg-accent"
+                item.docs
+                  ? "ms-2 ps-2 border-s border-border text-[color:var(--nc-green-ink)] hover:bg-accent/60"
                   : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
               ]}
             >
@@ -180,11 +178,10 @@ const resolveSectionHref = (href: string): string =>
       {landingNav.map((item) => (
         <a
           href={item.href}
-          aria-current={currentSlug === item.href ? "page" : undefined}
           class:list={[
             "px-2 py-1 rounded-md text-[0.8125rem] leading-4 font-medium no-underline transition-colors shrink-0 whitespace-nowrap",
-            currentSlug === item.href
-              ? "text-foreground bg-accent"
+            item.docs
+              ? "ms-2 ps-2 border-s border-border text-[color:var(--nc-green-ink)]"
               : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
           ]}
         >
